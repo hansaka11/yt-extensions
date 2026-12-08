@@ -1,0 +1,2905 @@
+/* ==========================================================================
+   YouTube Neon Obsidian  ·  custom.css  (v2.1)
+   --------------------------------------------------------------------------
+   Sections
+     1   Tokens (:root + @property)  ← tweak colours, radius, blur and easing here
+     2   YouTube variable overrides  (--yt-spec-*, search box, paper menus)
+     3   Base surfaces, scrollbar, selection + Global Aurora (All Sections)
+     4   Floating Masthead (scroll-driven) + Search + Spotlight Focus Mode
+     5   Guide (Glass Sidebar) + Elastic Hover & Active Pulse
+     6   Universal Cards + Light-Sweep + Cursor Light + Scroll Glide + Zoom
+     7   Player: Floating Glass Bar, Neon Controls, Gear Spin, Scrubber, Tooltip
+     8   Watch & Playlist pages: Ambient Halo, Neon Subscribe, Like/Dislike, Pills
+     9   Hide Shorts            (html.ytn-hide-shorts)
+     10  Focus mode             (html.ytn-focus, watch page only)
+     11  Floating control pill  (#ytn-root: Orbital Ring, Cascade Pop-In, Theme color picker)
+     12  Motion extras          (page ease, masthead intro, theme reveal, keyframes)
+     13  Lite mode              (html.ytn-lite: no aurora, no blur, no scroll animations)
+     14  Reduced motion
+
+   Needs Chrome / Edge 120+ (CSS nesting, :has(), color-mix(), @property,
+   scroll-driven animations, linear() easing, view transitions, @layer).
+
+   Theme color: the accent tokens in section 1 are overwritten at runtime by
+   custom.js (one picked color becomes four tokens). Everything below reads them
+   through var(), so nothing in this file is tied to a particular hue.
+   ========================================================================== */
+
+
+/* 1 ── TOKENS ───────────────────────────────────────────────────────────── */
+
+/* Registered so the browser can animate and transition them (see section 4). */
+@property --ytn-scroll-p {
+  syntax: "<number>";
+  inherits: true;       /* the masthead's children read it */
+  initial-value: 0;
+}
+
+@property --ytn-condense {
+  syntax: "<number>";
+  inherits: false;      /* 0 → 1 while you scroll; set by a scroll-driven animation */
+  initial-value: 0;
+}
+
+@property --ytn-hover-k {
+  syntax: "<number>";
+  inherits: false;      /* 1 = follow the scroll, 0 = fully open (pointer or focus inside) */
+  initial-value: 1;
+}
+
+@property --ytn-focus-k {
+  syntax: "<number>";
+  inherits: true;       /* 0 → 1 while the search box has focus */
+  initial-value: 0;
+}
+
+:root {
+  /* Palette — edit these first; the derived values below follow them.
+     The accent colors, and the aurora's second hue, are replaced at runtime by
+     the Theme color picker. The values here are what "Cyan" and Reset restore. */
+  --ytn-bg:          #050508;  /* page background (obsidian)                */
+  --ytn-surface:     #0c0f17;  /* cards, menus, panels (slate)              */
+  --ytn-surface-hi:  #121826;  /* card surface while hovered                */
+  --ytn-accent:      #00d4ff;  /* primary neon blue                         */
+  --ytn-accent-2:    #0088ff;  /* secondary cyber blue (gradient start)     */
+  --ytn-accent-hot:  #00f0ff;  /* gradient end / scrubber core              */
+  --ytn-accent-3:    #6366f1;  /* second aurora hue                         */
+  --ytn-text:        #f1f5f9;  /* primary text                              */
+  --ytn-text-muted:  #94a3b8;  /* secondary text and metadata               */
+  --ytn-text-dim:    #64748b;  /* disabled text, "off" lamps                */
+
+  /* Derived — computed from the palette with color-mix(). */
+  --ytn-glass:       color-mix(in srgb, var(--ytn-bg) 78%, transparent);
+  --ytn-hairline:    color-mix(in srgb, var(--ytn-accent) 20%, transparent);
+  --ytn-border:      color-mix(in srgb, var(--ytn-text-muted) 16%, transparent);
+  --ytn-layer:       color-mix(in srgb, var(--ytn-text-muted) 12%, transparent);
+  --ytn-layer-hi:    color-mix(in srgb, var(--ytn-text-muted) 22%, transparent);
+  --ytn-glow-input:  0 0 14px color-mix(in srgb, var(--ytn-accent) 36%, transparent);
+  --ytn-glow-card:   0 8px 24px color-mix(in srgb, var(--ytn-accent) 18%, transparent);
+  --ytn-glow-bar:    0 0 10px color-mix(in srgb, var(--ytn-accent) 65%, transparent);
+  --ytn-progress:    linear-gradient(90deg, var(--ytn-accent-2), var(--ytn-accent-hot));
+
+  /* Shape */
+  --ytn-radius:      14px;     /* thumbnails and cards                      */
+  --ytn-glass-blur:  16px;     /* masthead, popups, pill                    */
+  --ytn-lift:        -4px;     /* how far a card rises on hover             */
+
+  /* Motion — every transition below draws from these curves. */
+  --ytn-out:         cubic-bezier(0.22, 1, 0.36, 1);   /* fast start, long settle: things that arrive */
+  --ytn-spring:      linear(0, 0.0901, 0.2898, 0.5179, 0.7245, 0.8851, 0.9937, 1.0554, 1.0807, 1.0816, 1.0687, 1.0503, 1.0317, 1.0161, 1.0048, 0.9976, 0.9941, 0.993, 0.9936, 0.995, 0.9966, 0.998, 0.9992, 0.9999, 1.0004, 1.0006, 1.0006, 1.0005, 1.0004, 1.0002, 1.0001, 1, 1, 1);                           /* one soft overshoot, then rest               */
+  --ytn-ease:        0.28s var(--ytn-out);             /* default for colour, border and shadow       */
+
+  /* 1 = the light that follows your cursor on cards is on. Set to 0 by "Ambient motion: off". */
+  --ytn-ring:        1;
+}
+
+html.ytn-calm {
+  --ytn-ring: 0;
+}
+
+
+/* 2 ── YOUTUBE VARIABLE OVERRIDES ─────────────────────────────────────────── */
+
+html.ytn-on,
+html.ytn-on[dark],
+html.ytn-on body,
+html.ytn-on ytd-app,
+html.ytn-on ytd-masthead,
+html.ytn-on ytd-playlist-panel-renderer,
+html.ytn-on [dark],
+html.ytn-on [darker-dark-theme] {
+  /* Surfaces */
+  --yt-spec-base-background:                  var(--ytn-bg)        !important;
+  --yt-spec-raised-background:                var(--ytn-surface)   !important;
+  --yt-spec-menu-background:                  var(--ytn-surface)   !important;
+  --yt-spec-general-background-a:             var(--ytn-surface)   !important;
+  --yt-spec-general-background-b:             var(--ytn-bg)        !important;
+  --yt-spec-general-background-c:             var(--ytn-bg)        !important;
+  --yt-spec-brand-background-solid:           var(--ytn-bg)        !important;
+  --yt-spec-brand-background-primary:         color-mix(in srgb, var(--ytn-bg) 98%, transparent) !important;
+  --yt-spec-brand-background-secondary:       color-mix(in srgb, var(--ytn-bg) 95%, transparent) !important;
+  --yt-spec-inverted-background:              var(--ytn-text)      !important;
+  --yt-spec-additive-background:              var(--ytn-layer)     !important;
+  --yt-spec-badge-chip-background:            var(--ytn-layer)     !important;
+  --yt-spec-button-chip-background-hover:     var(--ytn-layer-hi)  !important;
+  --yt-spec-10-percent-layer:                 var(--ytn-layer)     !important;
+  --yt-spec-outline:                          var(--ytn-border)    !important;
+  --yt-spec-suggested-action:                 color-mix(in srgb, var(--ytn-accent) 14%, transparent) !important;
+  --yt-frosted-glass-desktop:                 transparent          !important;
+
+  /* Text */
+  --yt-spec-text-primary:                     var(--ytn-text)      !important;
+  --yt-spec-text-secondary:                   var(--ytn-text-muted) !important;
+  --yt-spec-text-disabled:                    var(--ytn-text-dim)  !important;
+  --yt-spec-text-primary-inverse:             var(--ytn-bg)        !important;
+  --yt-spec-selected-nav-text:                var(--ytn-text)      !important;
+
+  /* Icons */
+  --yt-spec-icon-active-other:                var(--ytn-text)      !important;
+  --yt-spec-icon-inactive:                    var(--ytn-text-muted) !important;
+  --yt-spec-icon-disabled:                    var(--ytn-text-dim)  !important;
+
+  /* Accent */
+  --yt-spec-call-to-action:                   var(--ytn-accent)    !important;
+  --yt-spec-themed-blue:                      var(--ytn-accent)    !important;
+
+  /* Thumbnail rounding */
+  --yt-img-border-radius:                     var(--ytn-radius)    !important;
+  --yt-thumbnail-border-radius:               var(--ytn-radius)    !important;
+
+  /* Search box (legacy ytd-searchbox variables) */
+  --ytd-searchbox-background:                 color-mix(in srgb, var(--ytn-surface) 82%, transparent) !important;
+  --ytd-searchbox-border-color:               var(--ytn-border)    !important;
+  --ytd-searchbox-legacy-border-color:        var(--ytn-border)    !important;
+  --ytd-searchbox-legacy-button-color:        var(--ytn-layer)     !important;
+  --ytd-searchbox-legacy-button-border-color: var(--ytn-border)    !important;
+  --ytd-searchbox-legacy-button-hover-color:  var(--ytn-layer-hi)  !important;
+  --ytd-searchbox-legacy-button-focus-color:  var(--ytn-layer-hi)  !important;
+  --ytd-searchbox-text-color:                 var(--ytn-text)      !important;
+
+  /* Paper / Polymer menus and dialogs */
+  --paper-menu-background-color:              var(--ytn-surface)   !important;
+  --paper-listbox-background-color:           var(--ytn-surface)   !important;
+  --paper-dialog-background-color:            var(--ytn-surface)   !important;
+}
+
+
+/* 3 ── BASE SURFACES, SCROLLBAR, SELECTION + GLOBAL AURORA ────────────────── */
+
+html.ytn-on {
+  color-scheme: dark;
+
+  /* 🔧 AURORA CONTROLS */
+  --ytn-aurora-opacity: 0.85;   /* Aurora ආලෝකයේ දීප්තිය (0.4 සිට 1.2 දක්වා) */
+  --ytn-aurora-speed:   22s;    /* ආලෝක තරංග චලනය වන වේගය */
+}
+
+html.ytn-on,
+html.ytn-on body {
+  background-color: var(--ytn-bg) !important;
+  color: var(--ytn-text);
+  position: relative;
+}
+
+/* Nothing can push the page sideways. `clip` on <html> is applied to the viewport as `hidden`,
+   and `clip` on <body> then trims anything that sticks out, so even focus() or scrollIntoView()
+   on an off-screen element cannot nudge the page. Unlike `overflow-x: hidden` on both (what
+   this used to be), `clip` does not make <body> a scroll container, so position: sticky works. */
+html.ytn-on,
+html.ytn-on body {
+  overflow-x: clip;
+}
+
+/* YouTube හි සෑම Section එකකම (Home, Subscriptions, Search, Channels, History, Playlists, Watch)
+   Aurora Light Motions විනිවිද පෙනෙන ලෙස සක්‍රීය කිරීම */
+html.ytn-on {
+  & :is(
+    ytd-app,
+    ytd-page-manager,
+    ytd-browse,
+    ytd-search,
+    ytd-watch-flexy,
+    ytd-rich-grid-renderer,
+    ytd-section-list-renderer,
+    ytd-item-section-renderer,
+    ytd-shelf-renderer,
+    ytd-two-column-browse-results-renderer,
+    ytd-two-column-search-results-renderer,
+    ytd-tabbed-page-header,
+    #page-header-container,
+    #tabs-container,
+    ytd-browse-feed-actions-renderer
+  ) {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+
+  & ytd-app {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Two fixed gradient layers. No filter, no blur: a soft radial gradient is already smooth, and a
+     filter on a viewport-sized layer is re-rendered on every frame. No `will-change` either. While
+     the drift runs, the browser promotes the layer by itself, and when "Ambient motion" or "Lite mode"
+     stops the drift a `will-change: transform` would keep two viewport-sized textures in GPU memory
+     for nothing. In Lite mode these two layers are removed altogether (section 13). */
+  & body::before,
+  & body::after {
+    content: "";
+    position: fixed;
+    inset: -12%;          /* was -25%: the drift needs ~10% of spare room, the rest was GPU memory */
+    z-index: 0;
+    pointer-events: none;
+    opacity: var(--ytn-aurora-opacity);
+  }
+
+  & body::before {
+    background:
+      radial-gradient(50.8% 41.1% at 18.5% 16.1%, color-mix(in srgb, var(--ytn-accent) 22%, transparent) 0%, transparent 72%),
+      radial-gradient(46% 36.3% at 81.5% 25.8%, color-mix(in srgb, var(--ytn-accent-2) 20%, transparent) 0%, transparent 74%),
+      radial-gradient(54.4% 42.3% at 52.4% 83.9%, color-mix(in srgb, var(--ytn-accent-hot) 12%, transparent) 0%, transparent 75%);
+  }
+
+  & body::after {
+    background:
+      radial-gradient(48.4% 38.7% at 71.8% 13.7%, color-mix(in srgb, var(--ytn-accent-3) 16%, transparent) 0%, transparent 72%),
+      radial-gradient(43.5% 33.9% at 25.8% 69.4%, color-mix(in srgb, var(--ytn-accent) 15%, transparent) 0%, transparent 74%);
+  }
+
+  /* Drift only while "Ambient motion" is on. Transform-only, so it runs on the GPU. */
+  &:not(.ytn-calm) body::before {
+    animation: ytn-aurora-drift-a var(--ytn-aurora-speed) ease-in-out infinite alternate;
+  }
+
+  &:not(.ytn-calm) body::after {
+    animation: ytn-aurora-drift-b calc(var(--ytn-aurora-speed) * 1.35) ease-in-out infinite alternate;
+  }
+}
+
+@keyframes ytn-aurora-drift-a {
+  0%   { transform: translate3d(-4.84%, -3.63%, 0) scale(1) rotate(0deg); }
+  50%  { transform: translate3d(4.84%, 3.63%, 0) scale(1.07) rotate(3deg); }
+  100% { transform: translate3d(-2.42%, 6.05%, 0) scale(1.03) rotate(-2deg); }
+}
+
+@keyframes ytn-aurora-drift-b {
+  0%   { transform: translate3d(4.84%, 2.42%, 0) scale(1.05) rotate(0deg); }
+  50%  { transform: translate3d(-4.84%, -2.42%, 0) scale(0.98) rotate(-3deg); }
+  100% { transform: translate3d(3.63%, -4.84%, 0) scale(1.06) rotate(2deg); }
+}
+
+html.ytn-on ::selection {
+  background: color-mix(in srgb, var(--ytn-accent) 35%, transparent);
+  color: #fff;
+}
+
+html.ytn-on,
+html.ytn-on * {
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;
+}
+
+html.ytn-on::-webkit-scrollbar,
+html.ytn-on body::-webkit-scrollbar,
+html.ytn-on *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: var(--ytn-bg);
+}
+
+html.ytn-on::-webkit-scrollbar-track,
+html.ytn-on body::-webkit-scrollbar-track,
+html.ytn-on *::-webkit-scrollbar-track,
+html.ytn-on::-webkit-scrollbar-corner,
+html.ytn-on body::-webkit-scrollbar-corner,
+html.ytn-on *::-webkit-scrollbar-corner {
+  background: var(--ytn-bg);
+}
+
+html.ytn-on::-webkit-scrollbar-thumb,
+html.ytn-on body::-webkit-scrollbar-thumb,
+html.ytn-on *::-webkit-scrollbar-thumb {
+  min-height: 48px;
+  border: 2px solid var(--ytn-bg);
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ytn-accent-2), var(--ytn-accent)) padding-box;
+}
+
+html.ytn-on::-webkit-scrollbar-thumb:hover,
+html.ytn-on body::-webkit-scrollbar-thumb:hover,
+html.ytn-on *::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, var(--ytn-accent), var(--ytn-accent-hot)) padding-box;
+}
+
+
+/* 4 ── FLOATING MASTHEAD + SEARCH + SPOTLIGHT FOCUS MODE ─────────────────── */
+
+html.ytn-on {
+  /* 🔧 MANUAL ALIGNMENT & SCALE CONTROLS */
+  --ytn-search-text-y:     2px;     /* "Search" අකුර පහළට/උඩට ගැනීමට */
+  --ytn-search-bar-y:      0px;     /* සම්පූර්ණ Search bar + Mic button උඩට/පහළට ගැනීමට */
+  --ytn-search-height:     38px;    /* Search bar එකේ සාමාන්‍ය උස */
+  --ytn-search-btn-w:      56px;    /* Search button (දකුණු cap) එකේ පළල */
+  --ytn-nav-compact-width: 980px;   /* Scroll කරද්දී navbar එක හැකිලෙන පළල */
+  --ytn-nav-items-scale:   0.85;    /* Scroll කරද්දී Logo, Mic, Create button කුඩා වන ප්‍රමාණය */
+  --ytn-condense-range:    1000px;  /* Scroll කරන දුර මෙතෙක් පැමිණි විට navbar එක සම්පූර්ණයෙන් හැකිළේ (අඩු කළොත් ඉක්මනින් හැකිළේ) */
+  & ytd-app #masthead-container,
+  & #masthead-container.ytd-app,
+  & #masthead-container {
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+    pointer-events: none !important;
+  }
+
+  & ytd-page-manager {
+    margin-top: 0 !important;
+    padding-top: 78px !important;
+  }
+
+  & ytd-masthead {
+    /* Scroll-linked condensing, done by the browser. One animation takes
+       --ytn-condense from 0 to 1 over the first --ytn-condense-range pixels of
+       scrolling, and --ytn-scroll-p is that value (eased back to 0 while the
+       pointer or focus is inside the bar). Only this subtree is restyled per
+       frame; the old script wrote the value on <html>, which restyled the page. */
+    --ytn-hover-k: 1;
+    --ytn-scroll-p: calc(var(--ytn-condense) * var(--ytn-hover-k));
+    --ytn-item-scale: calc(1 - (1 - var(--ytn-nav-items-scale)) * var(--ytn-scroll-p));
+
+    /* One height for the search pill AND the mic circle, so they can never drift apart. */
+    --ytn-search-h: calc(var(--ytn-search-height) - 6px * var(--ytn-scroll-p));
+
+    animation:
+      ytn-condense linear both,
+      ytn-masthead-in 0.8s var(--ytn-out) 0.05s backwards;
+    animation-timeline: scroll(root block), auto;
+    animation-range: 0px var(--ytn-condense-range), normal;
+
+    pointer-events: auto !important;
+    position: fixed !important;
+    top: calc(12px - 4px * var(--ytn-scroll-p)) !important;
+    left: 0 !important;
+    right: 0 !important;
+    margin-inline: auto !important;
+    width: calc((100% - 32px) - max(0px, (100% - 32px - var(--ytn-nav-compact-width))) * var(--ytn-scroll-p)) !important;
+    max-width: none !important;
+    height: calc(56px - 10px * var(--ytn-scroll-p)) !important;
+    box-sizing: border-box !important;
+    padding-inline: calc(12px - 4px * var(--ytn-scroll-p)) !important;
+    border-radius: 999px !important;
+    background: color-mix(
+      in srgb,
+      var(--ytn-bg) calc(78% + 12% * var(--ytn-scroll-p)),
+      transparent
+    ) !important;
+    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
+    border: 1px solid color-mix(
+      in srgb,
+      var(--ytn-accent) calc(20% + 14% * var(--ytn-scroll-p)),
+      transparent
+    ) !important;
+    box-shadow:
+      0 12px 32px rgba(0, 0, 0, 0.72),
+      0 0 calc(16px + 8px * var(--ytn-scroll-p)) color-mix(in srgb, var(--ytn-accent) 16%, transparent) !important;
+
+    /* Only the two switches are transitioned. Everything else follows them, so
+       nothing here has to be re-eased while you scroll. */
+    transition:
+      --ytn-hover-k 0.38s var(--ytn-out),
+      --ytn-focus-k 0.38s var(--ytn-out),
+      translate 0.4s var(--ytn-out) !important;
+  }
+
+  /* Pointer or keyboard focus inside the bar opens it fully. */
+  & ytd-masthead:is(:hover, :focus-within) {
+    --ytn-hover-k: 0;
+  }
+
+  & ytd-masthead:has(#center:focus-within) {
+    --ytn-focus-k: 1;
+  }
+
+  /* YouTube hides the bar in some layouts. It slides away instead of jumping. */
+  & ytd-app[masthead-hidden] ytd-masthead,
+  & ytd-masthead[hidden] {
+    translate: 0 -96px !important;
+  }
+
+  & ytd-masthead :is(#background, #frosted-glass, #container) {
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  & #frosted-glass,
+  & [id="frosted-glass"] {
+    display: none !important;
+  }
+
+  & ytd-masthead #container {
+    height: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+  }
+
+  & ytd-masthead #start {
+    flex: none !important;
+    display: flex !important;
+    align-items: center !important;
+    transform: scale(var(--ytn-item-scale)) !important;
+    transform-origin: left center !important;
+  }
+
+  & ytd-masthead #end {
+    flex: none !important;
+    display: flex !important;
+    align-items: center !important;
+    transform: scale(var(--ytn-item-scale)) !important;
+    transform-origin: right center !important;
+  }
+
+  & ytd-masthead #center {
+    flex: 1 1 auto !important;
+    /* 640px, +80px while the search box has focus, minus the condensing. */
+    max-width: calc(640px + 80px * var(--ytn-focus-k) - 180px * var(--ytn-scroll-p)) !important;
+    min-width: 0 !important;
+    margin-inline: auto !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    transform: translateY(var(--ytn-search-bar-y)) !important;
+  }
+
+  /* Animation 3: Spotlight Search Focus Mode. The page sinks into the background.
+     Opacity only: a filter on whole page areas is re-rendered on every change. */
+  & :is(ytd-browse, ytd-search, ytd-watch-flexy, tp-yt-app-drawer#guide, ytd-mini-guide-renderer) {
+    transition: opacity 0.32s var(--ytn-out);
+  }
+
+  &:has(ytd-masthead #center:focus-within) :is(
+    ytd-browse,
+    ytd-search,
+    ytd-watch-flexy,
+    tp-yt-app-drawer#guide,
+    ytd-mini-guide-renderer
+  ) {
+    opacity: 0.3 !important;
+  }
+
+  /* Search pill + Sidebar-style Translucent Glass Dropdown */
+  & ytd-masthead yt-searchbox {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: var(--ytn-search-h) !important;
+    display: flex !important;
+    align-items: center !important;
+    border: 1px solid var(--ytn-border) !important;
+    border-radius: 999px !important;
+    background: color-mix(in srgb, var(--ytn-surface) 82%, transparent) !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+    transition: border-color var(--ytn-ease), box-shadow var(--ytn-ease), background-color var(--ytn-ease);
+
+    &:focus-within {
+      border-color: var(--ytn-accent) !important;
+      background: color-mix(in srgb, var(--ytn-surface-hi) 92%, transparent) !important;
+      box-shadow: var(--ytn-glow-input), 0 0 28px color-mix(in srgb, var(--ytn-accent) 18%, transparent) !important;
+    }
+  }
+
+  & ytd-masthead yt-searchbox :is(form, [class*="SearchForm"], [class*="Host"]) {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    gap: 0 !important;          /* the input and the Search button touch: no seam between them */
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  & ytd-masthead yt-searchbox [class*="InputBox"] {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 12px 0 18px !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 999px 0 0 999px !important;
+    box-shadow: none !important;
+  }
+
+  /* Focus කළ විට වම් පැත්තෙන් අලුතින් මතු වන search icon එක hide කිරීම */
+  & ytd-masthead yt-searchbox [class*="InputBox"] :is([class*="SearchIcon"], [class*="InnerSearchIcon"], [class*="LeadingIcon"]) {
+    display: none !important;
+  }
+
+  & ytd-masthead yt-searchbox input,
+  & ytd-masthead yt-searchbox input.ytSearchboxComponentInput {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    line-height: normal !important;
+    margin: 0 !important;
+    padding: var(--ytn-search-text-y) 0 0 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-sizing: border-box !important;
+    color: var(--ytn-text) !important;
+    caret-color: var(--ytn-accent);
+
+    &::placeholder {
+      color: var(--ytn-text-muted) !important;
+      opacity: 1 !important;
+    }
+  }
+
+  & ytd-masthead yt-searchbox [class*="ClearButton"] {
+    flex: none !important;
+    align-self: center !important;
+    margin-block: 0 !important;
+  }
+
+  /* Search button = the right cap of the pill. It is the OUTERMOST element whose class
+     contains "SearchButton", so a wrapper (if YouTube adds one) is the cap and the
+     button inside it is just a centred, transparent hit area. The cap stretches to the
+     full inner height of the pill (align-self: stretch, height: auto) and has no
+     margin, padding or gap of its own. Its icon is centred with a grid, so nothing
+     depends on how YouTube nests the <yt-icon>. */
+  & ytd-masthead yt-searchbox [class*="SearchButton"]:not([class*="SearchButton"] [class*="SearchButton"]) {
+    flex: none !important;
+    align-self: stretch !important;
+    box-sizing: border-box !important;
+    width: var(--ytn-search-btn-w) !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    display: grid !important;
+    place-items: center !important;
+    background: var(--ytn-layer) !important;
+    border: 0 !important;
+    /* An inset line instead of border-left: it takes no width, so the icon stays dead centre. */
+    box-shadow: inset 1px 0 0 var(--ytn-border) !important;
+    /* 999px is clamped to half the height, which is exactly the inner curve of the pill's border. */
+    border-radius: 0 999px 999px 0 !important;
+    cursor: pointer;
+    transition: background-color var(--ytn-ease);
+
+    &:hover {
+      background: var(--ytn-layer-hi) !important;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ytn-accent) !important;
+      outline-offset: -3px !important;
+    }
+  }
+
+  /* Wrappers inside the cap: no margin, border, padding or background of their own. */
+  & ytd-masthead yt-searchbox [class*="SearchButton"] :is(div, span, [class*="SearchButton"]) {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  & ytd-masthead yt-searchbox [class*="SearchButton"] [class*="SearchButton"] {
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    display: grid !important;
+    place-items: center !important;
+    border-radius: inherit !important;
+  }
+
+  /* The magnifier: 20 × 20, a block, never inline (an inline icon sits on a text baseline and rides low). */
+  & ytd-masthead yt-searchbox [class*="SearchButton"] :is(yt-icon, svg) {
+    flex: none !important;
+    display: block !important;
+    width: 20px !important;
+    height: 20px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* ── Search Dropdown List (Sidebar Glass Card Style) ── */
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"],
+  & ytd-masthead yt-searchbox [role="listbox"],
+  & .gstl_50 .sbdd_b {
+    margin-top: 10px !important;
+    padding: 6px !important;
+    border-radius: var(--ytn-radius) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) 68%, transparent) !important;
+    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
+    box-shadow:
+      0 16px 36px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 6%, transparent) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Dropdown ඇතුළත ඇති default solid layers transparent කිරීම */
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is(
+    [class*="SuggestionsList"],
+    [class*="Container"],
+    [class*="Wrapper"],
+    ul,
+    .sbsb_a,
+    .sbsb_b
+  ) {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  /* Dropdown list items: Sidebar items මෙන් rounded corners + elastic slide + left neon bar */
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is(
+    [class*="SuggestionItem"],
+    [role="option"],
+    li
+  ),
+  & .gstl_50 .sbsb_c {
+    margin: 2px 0 !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    color: var(--ytn-text) !important;
+    transition:
+      transform 0.34s var(--ytn-spring),
+      background-color var(--ytn-ease),
+      box-shadow var(--ytn-ease),
+      color var(--ytn-ease) !important;
+  }
+
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is(
+    [class*="SuggestionItem"]:is(:hover, [aria-selected="true"], [selected], [active]),
+    [role="option"]:is(:hover, [aria-selected="true"], [selected], [active]),
+    li:is(:hover, [aria-selected="true"], [selected], [active])
+  ),
+  & .gstl_50 .sbsb_d {
+    transform: translateX(4px) !important;
+    background: color-mix(in srgb, var(--ytn-accent) 12%, var(--ytn-layer)) !important;
+    box-shadow: inset 3px 0 0 var(--ytn-accent) !important;
+    color: var(--ytn-text) !important;
+  }
+
+  /* Dropdown icons, matching text, සහ Remove button */
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is(yt-icon, svg, [class*="Icon"]) {
+    color: var(--ytn-text-muted) !important;
+    transition: color var(--ytn-ease) !important;
+  }
+
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is(
+    [class*="SuggestionItem"]:is(:hover, [aria-selected="true"], [selected], [active]),
+    [role="option"]:is(:hover, [aria-selected="true"], [selected], [active])
+  ) :is(yt-icon, svg, [class*="Icon"]) {
+    color: var(--ytn-accent) !important;
+  }
+
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is(b, strong, [class*="Bold"]) {
+    color: var(--ytn-accent-hot) !important;
+    font-weight: 600 !important;
+  }
+
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is(
+    [class*="Remove"],
+    [class*="Delete"],
+    button
+  ) {
+    color: var(--ytn-text-dim) !important;
+    border-radius: 999px !important;
+    transition: color var(--ytn-ease), background-color var(--ytn-ease) !important;
+
+    &:hover {
+      color: var(--ytn-accent) !important;
+      background: var(--ytn-layer) !important;
+    }
+  }
+
+  & ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is([class*="Report"], [class*="Footer"]) {
+    background: transparent !important;
+    color: var(--ytn-text-dim) !important;
+  }
+
+  /* Voice search mic: a circle exactly as tall as the search pill (the same --ytn-search-h),
+     on the same midline (align-self: center). The ring is drawn once, on this element;
+     everything inside it is transparent, borderless and outline-free, and the icon sits in
+     a grid, so it is centred however YouTube nests its button markup. `:not([hidden])` keeps
+     the mic hidden when YouTube hides it. */
+  & ytd-masthead #voice-search-button:not([hidden]) {
+    flex: none !important;
+    align-self: center !important;
+    box-sizing: border-box !important;
+    width: var(--ytn-search-h) !important;
+    height: var(--ytn-search-h) !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: grid !important;
+    place-items: center !important;
+    background: var(--ytn-layer) !important;
+    border: 1px solid var(--ytn-border) !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+    transition: background-color var(--ytn-ease), border-color var(--ytn-ease);
+
+    &:hover {
+      background: var(--ytn-layer-hi) !important;
+    }
+
+    /* The inner button's own focus ring is stripped below, so the ring moves to the circle. */
+    &:has(:focus-visible) {
+      outline: 2px solid var(--ytn-accent);
+      outline-offset: 2px;
+    }
+  }
+
+  & ytd-masthead #voice-search-button :is(
+    ytd-button-renderer,
+    yt-icon-button,
+    yt-button-shape,
+    button,
+    .yt-spec-button-shape-next__icon
+  ) {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: grid !important;
+    place-items: center !important;
+    background: transparent !important;
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    border-radius: 50% !important;
+  }
+
+  /* The mic: 20 × 20, a block, in the exact middle. It shrinks with the bar by being scaled
+     ONCE, here on <yt-icon>. (It used to be scaled on <yt-icon> and on the <svg> inside it,
+     so it shrank twice as much as the logo and the Create button.) */
+  & ytd-masthead #voice-search-button :is(yt-icon, svg) {
+    flex: none !important;
+    display: block !important;
+    width: 20px !important;
+    height: 20px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  & ytd-masthead #voice-search-button yt-icon {
+    scale: var(--ytn-item-scale);
+    transform-origin: center;
+  }
+
+  /* Fallback for older ytd-searchbox markup */
+  & ytd-searchbox #container {
+    border-radius: 999px 0 0 999px;
+  }
+
+  & ytd-searchbox button#search-icon-legacy {
+    border-radius: 0 999px 999px 0;
+  }
+
+  & ytd-searchbox[has-focus] #container {
+    border-color: var(--ytn-accent);
+    box-shadow: var(--ytn-glow-input);
+  }
+}
+
+
+/* 5 ── GUIDE (GLASS SIDEBAR) + ELASTIC HOVER & ACTIVE PULSE ──────────────── */
+
+html.ytn-on {
+  /* වම් පැත්තේ ස්ථිර Sidebar එක Aurora lights විනිවිද පෙනෙන translucent glass card එකක් කිරීම */
+  & ytd-app[guide-persistent-and-visible] tp-yt-app-drawer#guide {
+    top: 80px !important;
+    left: 16px !important;
+    height: calc(100vh - 96px) !important;
+    max-height: calc(100vh - 96px) !important;
+    border-radius: var(--ytn-radius) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) 62%, transparent) !important;
+    box-shadow:
+      0 12px 32px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 6%, transparent) !important;
+    overflow: hidden !important;
+  }
+
+  & tp-yt-app-drawer#guide :is(
+    #contentContainer,
+    #guide-wrapper,
+    #guide-inner-content,
+    #guide-content,
+    ytd-guide-renderer,
+    #sections,
+    #footer
+  ) {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+
+  & ytd-app[guide-persistent-and-visible] tp-yt-app-drawer#guide #guide-spacer {
+    display: none !important;
+    height: 0 !important;
+  }
+
+  & ytd-app[guide-persistent-and-visible] tp-yt-app-drawer#guide :is(#guide-wrapper, #guide-content) {
+    height: 100% !important;
+    max-height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+  }
+
+  & ytd-app[guide-persistent-and-visible] tp-yt-app-drawer#guide #guide-content {
+    padding-top: 8px !important;
+  }
+
+  & ytd-app[guide-persistent-and-visible] tp-yt-app-drawer#guide #guide-inner-content {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    max-height: 100% !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding-bottom: 14px !important;
+    box-sizing: border-box !important;
+  }
+
+  & ytd-app[guide-persistent-and-visible] tp-yt-app-drawer#guide :is(ytd-guide-renderer, #sections, #footer) {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  /* Overlay drawer ලෙස open වන විටත් glass look එක ලබා දීම */
+  & tp-yt-app-drawer#guide:not([persistent]) #contentContainer {
+    background: color-mix(in srgb, var(--ytn-surface) 76%, transparent) !important;
+    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
+    border-right: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
+  }
+
+  /* Mini sidebar (හකුළුවා ඇති විට) floating translucent glass card එකක් කිරීම */
+  & ytd-mini-guide-renderer {
+    top: 80px !important;
+    left: 8px !important;
+    width: 64px !important;
+    height: calc(100vh - 96px) !important;
+    border-radius: var(--ytn-radius) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 16%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) 62%, transparent) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5) !important;
+    overflow: hidden !important;
+  }
+
+  & ytd-mini-guide-renderer #items {
+    background: transparent !important;
+  }
+
+  /* Animation 4: Elastic Sidebar Hover & Active Glow Pulse */
+  & ytd-guide-entry-renderer :is(tp-yt-paper-item, a#endpoint) {
+    border-radius: 10px !important;
+    transition:
+      transform 0.34s var(--ytn-spring),
+      background-color var(--ytn-ease),
+      box-shadow var(--ytn-ease) !important;
+  }
+
+  & ytd-guide-entry-renderer:not([active]) :is(tp-yt-paper-item, a#endpoint):hover {
+    transform: translateX(4px) !important;
+    background: color-mix(in srgb, var(--ytn-accent) 10%, var(--ytn-layer)) !important;
+  }
+
+  & ytd-mini-guide-entry-renderer :is(a#endpoint, .guide-entry-wrapper) {
+    border-radius: 10px !important;
+    transition:
+      transform 0.34s var(--ytn-spring),
+      background-color var(--ytn-ease) !important;
+  }
+
+  & ytd-mini-guide-entry-renderer:not([active]):hover :is(a#endpoint, .guide-entry-wrapper) {
+    transform: scale(1.06) !important;
+  }
+
+  & ytd-guide-entry-renderer[active] :is(tp-yt-paper-item, a#endpoint),
+  & ytd-mini-guide-entry-renderer[active] :is(a#endpoint, .guide-entry-wrapper) {
+    position: relative;
+    background: color-mix(in srgb, var(--ytn-accent) 12%, transparent) !important;
+    box-shadow:
+      inset 3px 0 0 var(--ytn-accent),
+      inset 12px 0 18px -10px color-mix(in srgb, var(--ytn-accent) 30%, transparent) !important;
+
+    /* The pulse is a brighter copy of the glow that fades in and out on top.
+       Opacity runs on the GPU; animating box-shadow repainted the entry every frame. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      box-shadow:
+        inset 3px 0 0 var(--ytn-accent-hot),
+        inset 18px 0 24px -8px color-mix(in srgb, var(--ytn-accent-hot) 56%, transparent);
+      opacity: 0;
+    }
+  }
+
+  &:not(.ytn-calm) :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer)[active] :is(
+    tp-yt-paper-item,
+    a#endpoint,
+    .guide-entry-wrapper
+  )::after {
+    animation: ytn-sidebar-pulse 3.2s ease-in-out infinite;
+  }
+
+  /* Category chips bar සම්පූර්ණයෙන්ම ඉවත් කිරීම */
+  & :is(
+    ytd-feed-filter-chip-bar-renderer,
+    yt-related-chip-cloud-renderer,
+    ytd-rich-grid-renderer > #header:has(ytd-feed-filter-chip-bar-renderer)
+  ) {
+    display: none !important;
+  }
+
+  & ytd-rich-grid-renderer > #contents {
+    margin-top: 10px !important;
+  }
+}
+
+@keyframes ytn-sidebar-pulse {
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
+}
+
+
+/* 6 ── UNIVERSAL CARDS + LIGHT-SWEEP + SCROLL GLIDE + THUMBNAIL ZOOM ──────── */
+
+html.ytn-on {
+  & :is(
+    yt-lockup-view-model,
+    ytd-grid-video-renderer,
+    ytd-playlist-video-renderer,
+    ytd-playlist-renderer,
+    ytd-channel-renderer,
+    ytd-backstage-post-thread-renderer
+  ) {
+    display: block;
+  }
+
+  & ytd-rich-item-renderer:not([is-shelf-item]) {
+    margin-bottom: 20px !important;
+  }
+
+  /* Home, Subscriptions, Search, Channel pages, History, Playlists, Watch sidebar
+     සෑම තැනකම ඇති Video, Playlist, Channel සහ Community cards වලට Glass + Shimmer */
+  & :is(
+    ytd-rich-item-renderer:not([is-shelf-item], [is-empty]),
+    ytd-video-renderer,
+    ytd-compact-video-renderer,
+    ytd-grid-video-renderer,
+    ytd-playlist-video-renderer,
+    ytd-playlist-renderer,
+    ytd-channel-renderer,
+    ytd-backstage-post-thread-renderer,
+    yt-lockup-view-model:not(ytd-rich-item-renderer *)
+  ) {
+    position: relative;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding: 8px;
+    border: 1px solid var(--ytn-border);
+    border-radius: var(--ytn-radius);
+    /* No backdrop-filter here. Blurring a smooth aurora changes nothing you can
+       see, and a blur per card was the most expensive thing on the page. */
+    background-color: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
+    transition:
+      transform var(--ytn-ease),
+      border-color var(--ytn-ease),
+      box-shadow var(--ytn-ease),
+      background-color var(--ytn-ease);
+
+    /* Animation 1: Specular Glass Light-Sweep (Card Hover Shimmer) */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 3;
+      background: linear-gradient(
+        115deg,
+        transparent 22%,
+        color-mix(in srgb, var(--ytn-accent) 16%, transparent) 44%,
+        rgba(255, 255, 255, 0.2) 50%,
+        color-mix(in srgb, var(--ytn-accent) 16%, transparent) 56%,
+        transparent 78%
+      );
+      transform: translateX(-135%);
+      transition: transform 0.72s var(--ytn-out);
+    }
+
+    /* Animation 8: Cursor Light. A bright rim that follows the pointer around the
+       card. custom.js writes --ytn-mx / --ytn-my on the hovered card only. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      box-sizing: border-box;
+      padding: 1.5px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: radial-gradient(
+        240px circle at var(--ytn-mx, 50%) var(--ytn-my, 0%),
+        color-mix(in srgb, var(--ytn-accent-hot) 95%, transparent),
+        color-mix(in srgb, var(--ytn-accent) 34%, transparent) 40%,
+        transparent 72%
+      );
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 0.4s var(--ytn-out);
+    }
+
+    &:is(:hover, :has(:focus-visible)) {
+      transform: translateY(var(--ytn-lift));
+      border-color: color-mix(in srgb, var(--ytn-accent) 55%, transparent);
+      background-color: color-mix(in srgb, var(--ytn-surface-hi) 86%, transparent) !important;
+      box-shadow: var(--ytn-glow-card);
+
+      &::before {
+        opacity: var(--ytn-ring);
+      }
+
+      &::after {
+        transform: translateX(135%);
+      }
+    }
+  }
+
+  /* Animation 2: Scroll-Driven Card Entrance (Smooth Glide-In across all pages) */
+  @supports (animation-timeline: view()) {
+    & :is(
+      ytd-rich-item-renderer:not([is-shelf-item], [is-empty]),
+      ytd-video-renderer,
+      ytd-grid-video-renderer,
+      ytd-playlist-video-renderer,
+      ytd-playlist-renderer,
+      ytd-channel-renderer,
+      yt-lockup-view-model:not(ytd-rich-item-renderer *, ytd-watch-next-secondary-results-renderer *)
+    ) {
+      animation: ytn-card-glide linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 18%;
+    }
+  }
+
+  /* Thumbnails */
+  & :is(
+    ytd-thumbnail,
+    ytd-thumbnail #thumbnail,
+    ytd-thumbnail .yt-core-image,
+    ytd-thumbnail img,
+    ytd-playlist-thumbnail,
+    ytd-playlist-thumbnail #thumbnail,
+    ytd-playlist-thumbnail .yt-core-image,
+    yt-thumbnail-view-model,
+    yt-thumbnail-view-model .yt-core-image,
+    yt-thumbnail-view-model img,
+    yt-collection-thumbnail-view-model,
+    [class*="ThumbnailViewModelImage"],
+    [class*="thumbnail-view-model__image"],
+    a[class*="ContentImage"],
+    a[class*="content-image"],
+    .yt-video-card-view-model__thumbnail,
+    ytd-video-preview #media-container
+  ) {
+    --yt-img-border-radius: var(--ytn-radius);
+    --yt-thumbnail-border-radius: var(--ytn-radius);
+    border-radius: var(--ytn-radius) !important;
+  }
+
+  /* Animation 6: Thumbnail Depth Zoom & Neon Rim */
+  & :is(ytd-thumbnail, ytd-playlist-thumbnail, yt-thumbnail-view-model, yt-collection-thumbnail-view-model) {
+    overflow: hidden;
+    transition: box-shadow 0.35s ease;
+
+    &::before,
+    &::after {
+      border-radius: inherit;
+    }
+
+    & :is(img, .yt-core-image) {
+      transition: transform 0.45s var(--ytn-out) !important;
+    }
+  }
+
+  & :is(
+    ytd-rich-item-renderer:not([is-shelf-item], [is-empty]),
+    ytd-video-renderer,
+    ytd-compact-video-renderer,
+    ytd-grid-video-renderer,
+    ytd-playlist-video-renderer,
+    ytd-playlist-renderer,
+    yt-lockup-view-model:not(ytd-rich-item-renderer *)
+  ):is(:hover, :has(:focus-visible)) :is(ytd-thumbnail, ytd-playlist-thumbnail, yt-thumbnail-view-model, yt-collection-thumbnail-view-model) {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--ytn-accent) 50%, transparent),
+      0 6px 18px color-mix(in srgb, var(--ytn-accent) 20%, transparent) !important;
+
+    & :is(img, .yt-core-image) {
+      transform: scale(1.045) !important;
+    }
+  }
+
+  /* "Resume watching" bar under thumbnails */
+  & :is(
+    ytd-thumbnail-overlay-resume-playback-renderer #progress,
+    [class*="ThumbnailOverlayProgressBarHostWatchedProgressBarSegment"]
+  ) {
+    background: var(--ytn-progress) !important;
+  }
+
+  /* Top-of-page navigation progress line */
+  & yt-page-navigation-progress #progress {
+    background: var(--ytn-progress) !important;
+  }
+}
+
+@keyframes ytn-card-glide {
+  from {
+    opacity: 0.25;
+    translate: 0 18px;
+    scale: 0.97;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+
+/* 7 ── PLAYER: GLASS BAR, NEON CONTROLS, GEAR SPIN, SCRUBBER & TOOLTIP ───── */
+
+html.ytn-on {
+  /* 🔧 PLAYER CAPSULE CONTROLS */
+  --ytn-cap-lift:   8px;    /* Control bar එක video එකේ පහළින් උඩට ඔසවන ප්‍රමාණය */
+  --ytn-cap-pad-x:  8px;    /* Capsule එකේ වම් සහ දකුණු පැත්තේ හිස් ඉඩ */
+  --ytn-cap-pad-t:  10px;   /* Progress bar එකට උඩින් ඇති හිස් ඉඩ */
+  --ytn-cap-pad-b:  0px;    /* Controls පේළියට පහළින් ඇති හිස් ඉඩ (icons වටා දැනටමත් ~10px ඉඩක් ඇත) */
+  --ytn-cap-radius: 16px;
+
+  /* Bottom gradient vignette එක මෘදු කිරීම */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-gradient-bottom {
+    opacity: 0.35 !important;
+  }
+
+  /* The fullscreen / big player has taller buttons, so the icons sit further from the edges. */
+  & .html5-video-player.ytp-big-mode:not(.ytp-small-mode) {
+    --ytn-cap-pad-t: 14px;
+    --ytn-cap-radius: 20px;
+  }
+
+  /* Floating Glass Control Capsule.
+     YouTube sizes and centres .ytp-chrome-bottom itself (an inline width and left), so
+     neither is touched here. The glass is a ::before BEHIND the controls: .ytp-chrome-bottom
+     is position:absolute with a z-index, which makes it a stacking context, so a child
+     with z-index:-1 paints behind its siblings without changing any of them. (The old rule
+     made every child position:relative. That turned the absolutely placed progress bar into
+     a block in the flow, pushed the controls down and clipped the right-hand icons.) */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom {
+    bottom: var(--ytn-cap-lift) !important;
+    background: transparent !important;
+    transition:
+      opacity 0.28s ease,
+      translate 0.34s var(--ytn-out) !important;
+  }
+
+  /* Symmetrical padding. The capsule reaches --ytn-cap-pad-x past the controls on both sides, and
+     --ytn-cap-pad-t above the progress bar (which itself sticks out 4px over the 48px bar) and
+     --ytn-cap-pad-b under the control row: the icons already have ~10px of air inside their
+     buttons, so the space above the bar and below the icons looks equal. */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom::before {
+    content: "";
+    position: absolute;
+    inset:
+      calc(-1 * (4px + var(--ytn-cap-pad-t)))
+      calc(-1 * var(--ytn-cap-pad-x))
+      calc(-1 * var(--ytn-cap-pad-b));
+    z-index: -1;
+    pointer-events: none;
+    border-radius: var(--ytn-cap-radius);
+    background: color-mix(in srgb, var(--ytn-bg) 74%, transparent);
+    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%);
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 22%, var(--ytn-border));
+    box-shadow:
+      0 10px 28px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 8%, transparent);
+    transition: border-color var(--ytn-ease), box-shadow var(--ytn-ease);
+  }
+
+  /* translate, not transform: YouTube is free to use transform on this element. */
+  & .html5-video-player:not(.ytp-small-mode).ytp-autohide .ytp-chrome-bottom {
+    translate: 0 10px;
+  }
+
+  /* One midline. The four groups are flex rows centred on the same axis, which makes YouTube's float
+     layout and its flexbox layout (.ytp-exp-bottom-control-flexbox) come out the same. Floats are left
+     alone: on a flex container's children they do nothing, and on the groups themselves they are
+     what places the left and right halves in the float layout. */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom :is(
+    .ytp-left-controls,
+    .ytp-right-controls,
+    .ytp-right-controls-left,
+    .ytp-right-controls-right
+  ) {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    /* Any "pill" or box YouTube draws behind a group would sit inside the capsule as a second,
+       darker box. The capsule is the only surface. */
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border-color: transparent !important;
+  }
+
+  /* Everything in the groups centres itself on that midline. `display` is NOT set on single buttons:
+     YouTube hides them with display:none, and an author !important would show them again. */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom :is(
+    .ytp-button,
+    .ytp-volume-area,
+    .ytp-time-display,
+    .ytp-autonav-toggle-button-container
+  ) {
+    align-self: center;
+  }
+
+  /* A button never gets squeezed by a neighbour; only YouTube's own flexible parts (the chapter title) give way. */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom :is(
+    .ytp-left-controls,
+    .ytp-right-controls,
+    .ytp-right-controls-left,
+    .ytp-right-controls-right
+  ) > .ytp-button {
+    flex: none;
+  }
+
+  & .ytp-chrome-controls .ytp-button svg {
+    transition: filter var(--ytn-ease);
+  }
+
+  /* The play button never gets a box of its own. */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom .ytp-play-button {
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border-color: transparent !important;
+  }
+
+  /* The time: a flex row, so its text is centred on the same midline as the icons (YouTube gives it a
+     47px line-height inside a 45px row, which leaves the text a pixel low). Skipped while YouTube hides it. */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom .ytp-time-display:not(
+    [hidden],
+    .ytp-hidden,
+    [style*="display: none"],
+    [style*="display:none"]
+  ) {
+    display: flex;
+    align-items: center;
+  }
+
+  /* The settings menu opens above the capsule instead of on top of it. */
+  & .html5-video-player:not(.ytp-small-mode) .ytp-settings-menu {
+    bottom: calc(61px + var(--ytn-cap-lift) + var(--ytn-cap-pad-t) - 2px) !important;
+  }
+
+  & .html5-video-player.ytp-big-mode:not(.ytp-small-mode) .ytp-settings-menu {
+    bottom: calc(70px + var(--ytn-cap-lift) + var(--ytn-cap-pad-t) - 2px) !important;
+  }
+
+  /* Player Control Buttons: Neon Glow + Click Squish. The glow is on the icon, not on the button's
+     box, so it follows the shape of the glyph and never outlines a rectangle. */
+  & .ytp-chrome-controls .ytp-button {
+    transition:
+      transform 0.28s var(--ytn-spring),
+      filter var(--ytn-ease),
+      opacity var(--ytn-ease) !important;
+
+    &:hover {
+      transform: scale(1.12) !important;
+    }
+
+    &:hover svg {
+      filter: drop-shadow(0 0 7px color-mix(in srgb, var(--ytn-accent) 80%, transparent));
+    }
+
+    &:active {
+      transform: scale(0.92) !important;
+      transition-duration: 0.08s !important;
+    }
+  }
+
+  /* Settings Gear (⚙️) Smooth Rotation & Quality Pill Badge (HD / 4K) */
+  & .ytp-settings-button svg {
+    transition:
+      transform 0.45s var(--ytn-out),
+      filter var(--ytn-ease) !important;
+  }
+
+  & .ytp-settings-button:hover svg {
+    transform: rotate(65deg) scale(1.06) !important;
+  }
+
+  & .ytp-settings-button[aria-expanded="true"] svg {
+    transform: rotate(90deg) !important;
+    filter: drop-shadow(0 0 8px var(--ytn-accent)) !important;
+  }
+
+  & .ytp-settings-button:is(.ytp-hd-quality-badge, .ytp-4k-quality-badge, .ytp-8k-quality-badge)::after {
+    background: linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent-hot)) !important;
+    color: var(--ytn-bg) !important;
+    font-weight: 700 !important;
+    border-radius: 4px !important;
+    box-shadow: 0 0 8px var(--ytn-accent) !important;
+  }
+
+  /* Progress Bar & Scrubber */
+  & :is(
+    .ytp-play-progress,
+    .html5-play-progress,
+    div[class*="ChapteredPlayerBarFill"],
+    div[class*="ProgressBarPlayed"]
+  ) {
+    background: var(--ytn-progress) !important;
+  }
+
+  & :is(.ytp-play-progress, .html5-play-progress) {
+    box-shadow: var(--ytn-glow-bar);
+  }
+
+  & .ytp-load-progress {
+    background: color-mix(in srgb, var(--ytn-accent) 22%, rgba(255, 255, 255, 0.2)) !important;
+  }
+
+  & .ytp-scrubber-button {
+    background: linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent-hot)) !important;
+    box-shadow: 0 0 10px var(--ytn-accent), 0 0 2px var(--ytn-accent-hot);
+    transition: transform 0.22s var(--ytn-spring), box-shadow var(--ytn-ease) !important;
+  }
+
+  /* Volume Slider Neon Track & Handle */
+  & .ytp-volume-slider-handle {
+    background: linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent-hot)) !important;
+    box-shadow: 0 0 8px var(--ytn-accent) !important;
+
+    &::before {
+      background: var(--ytn-progress) !important;
+      box-shadow: var(--ytn-glow-bar) !important;
+    }
+  }
+
+  /* Seek preview + hover tooltips (frosted glass frame).
+
+     The preview thumbnail is .ytp-tooltip-bg: YouTube writes the storyboard into it as an
+     inline style (background-image, background-position, background-size, width, height). An
+     inline style loses to an author !important, so ANY `background` shorthand marked !important
+     on .ytp-tooltip-bg (this used to be `background: transparent !important`) resets
+     background-image to none and the thumbnail goes blank. So nothing here touches the
+     background of .ytp-tooltip-bg except background-color, which is only the fill behind the
+     image, and nothing sets its size, position or overflow.
+
+     The frame is the tooltip's own translucent surface, rounded corners and a 1px outline drawn
+     INSIDE the edge (outline-offset: -1px), so it takes no space and moves nothing YouTube
+     measures. There is no overflow:hidden on .ytp-tooltip: YouTube places the chapter title and
+     the timestamp with absolute positioning, and clipping the box can cut them off. */
+  & .ytp-tooltip {
+    border-radius: 12px !important;
+    background-color: color-mix(in srgb, var(--ytn-surface) 78%, transparent) !important;
+    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
+    outline: 1px solid color-mix(in srgb, var(--ytn-accent) 30%, var(--ytn-border));
+    outline-offset: -1px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65) !important;
+  }
+
+  /* The thumbnail keeps everything YouTube gives it, and only gets rounded corners that sit inside the frame. */
+  & .ytp-tooltip-bg {
+    background-color: transparent !important;
+    border-radius: 8px;
+  }
+
+  /* The timestamp stays a readable pill: a dark glass chip with light text, on any thumbnail. */
+  & .ytp-tooltip-text {
+    background-color: color-mix(in srgb, var(--ytn-bg) 78%, transparent) !important;
+    border-radius: 8px;
+    color: var(--ytn-text) !important;
+    text-shadow: none !important;
+  }
+
+  /* Player Settings Popup Menu */
+  & .ytp-popup {
+    background: color-mix(in srgb, var(--ytn-surface) 78%, transparent) !important;
+    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 22%, var(--ytn-border)) !important;
+    border-radius: var(--ytn-radius) !important;
+    box-shadow:
+      0 16px 36px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 6%, transparent) !important;
+  }
+
+  & .ytp-panel-menu .ytp-menuitem {
+    margin: 2px 6px !important;
+    border-radius: 8px !important;
+    transition:
+      transform 0.3s var(--ytn-spring),
+      background-color var(--ytn-ease),
+      box-shadow var(--ytn-ease) !important;
+
+    &:hover {
+      transform: translateX(3px) !important;
+      background: color-mix(in srgb, var(--ytn-accent) 14%, var(--ytn-layer)) !important;
+      box-shadow: inset 3px 0 0 var(--ytn-accent) !important;
+    }
+
+    &[aria-checked="true"] .ytp-menuitem-label {
+      color: var(--ytn-accent-hot) !important;
+    }
+  }
+}
+
+
+/* 8 ── WATCH & PLAYLIST PAGES: HALO, SUBSCRIBE, LIKE/DISLIKE & ACTION PILLS ─ */
+
+html.ytn-on {
+  /* Animation 5: Watch Page Ambient Cinema Halo.
+     The glow is a static shadow. A brighter copy of it breathes in and out on
+     top as an opacity animation (GPU). Animating box-shadow itself repainted a
+     shadow the size of the player on every frame of an 8 s loop. The copy sits
+     behind the page content (z-index -1), as the shadow always did. */
+  & ytd-watch-flexy[theater]:not([fullscreen]) :is(
+    #player-theater-container,
+    #player-full-bleed-container,
+    #full-bleed-container
+  ) {
+    position: relative;
+    background: #000;
+    box-shadow:
+      0 1px 0 var(--ytn-hairline),
+      0 24px 60px -30px color-mix(in srgb, var(--ytn-accent) 48%, transparent);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      box-shadow:
+        0 1px 0 color-mix(in srgb, var(--ytn-accent) 45%, transparent),
+        0 28px 84px -22px color-mix(in srgb, var(--ytn-accent-hot) 62%, transparent);
+      opacity: 0;
+    }
+  }
+
+  & ytd-watch-flexy:not([theater], [fullscreen]) #player-container-outer {
+    position: relative;
+    border-radius: var(--ytn-radius);
+    box-shadow:
+      0 0 0 1px var(--ytn-hairline),
+      0 24px 60px -30px color-mix(in srgb, var(--ytn-accent) 42%, transparent);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      pointer-events: none;
+      box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--ytn-accent) 42%, transparent),
+        0 28px 80px -22px color-mix(in srgb, var(--ytn-accent-hot) 58%, transparent);
+      opacity: 0;
+    }
+  }
+
+  &:not(.ytn-calm) ytd-watch-flexy:not([fullscreen]) :is(
+    #player-theater-container,
+    #player-full-bleed-container,
+    #full-bleed-container,
+    #player-container-outer
+  )::after {
+    animation: ytn-halo-breathe 8s ease-in-out infinite;
+  }
+
+  /* Channel Avatar Neon Ring */
+  & ytd-watch-metadata ytd-video-owner-renderer :is(#avatar, yt-img-shadow) {
+    border-radius: 50% !important;
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--ytn-accent) 52%, transparent),
+      0 0 14px color-mix(in srgb, var(--ytn-accent) 24%, transparent) !important;
+    transition:
+      transform 0.34s var(--ytn-spring),
+      box-shadow var(--ytn-ease) !important;
+
+    &:hover {
+      transform: scale(1.06) !important;
+      box-shadow:
+        0 0 0 2px var(--ytn-accent-hot),
+        0 0 20px color-mix(in srgb, var(--ytn-accent-hot) 50%, transparent) !important;
+    }
+  }
+
+  /* ── Subscribe Button: Unsubscribed (Neon Gradient + Light-Sweep) ── */
+  & ytd-watch-metadata ytd-subscribe-button-renderer:not([subscribed]) button {
+    position: relative !important;
+    overflow: hidden !important;
+    width: auto !important;
+    padding-inline: 16px !important;
+    border-radius: 999px !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent-hot) 60%, transparent) !important;
+    background: linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent)) !important;
+    color: var(--ytn-bg) !important;
+    font-weight: 700 !important;
+    box-shadow: 0 4px 18px color-mix(in srgb, var(--ytn-accent) 34%, transparent) !important;
+    transition:
+      transform 0.32s var(--ytn-spring),
+      box-shadow var(--ytn-ease),
+      filter var(--ytn-ease) !important;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(
+        115deg,
+        transparent 20%,
+        rgba(255, 255, 255, 0.55) 50%,
+        transparent 80%
+      );
+      transform: translateX(-140%);
+      transition: transform 0.65s var(--ytn-out);
+    }
+
+    &:hover {
+      transform: translateY(-2px) scale(1.02) !important;
+      box-shadow:
+        0 6px 24px color-mix(in srgb, var(--ytn-accent) 55%, transparent),
+        0 0 12px var(--ytn-accent-hot) !important;
+
+      &::after {
+        transform: translateX(140%);
+      }
+    }
+
+    &:active {
+      transform: scale(0.96) !important;
+      transition-duration: 0.08s !important;
+    }
+  }
+
+  /* ── Subscribe Button: Subscribed (Frosted Glass + Bell Wiggle) ──
+     The bell and the "Subscribed" label must never be squeezed or clipped, so the whole chain
+     (renderer → button → icon + label) is allowed to be as wide as its content. */
+  & ytd-watch-metadata ytd-subscribe-button-renderer[subscribed] {
+    flex: none !important;
+    width: auto !important;
+    min-width: max-content !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
+
+  & ytd-watch-metadata ytd-subscribe-button-renderer[subscribed] button {
+    flex: none !important;
+    width: auto !important;
+    min-width: max-content !important;
+    max-width: none !important;
+    padding-inline: 14px !important;
+    gap: 6px !important;
+    overflow: visible !important;
+    white-space: nowrap !important;
+    border-radius: 999px !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 24%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
+    color: var(--ytn-text) !important;
+    transition:
+      transform 0.32s var(--ytn-spring),
+      border-color var(--ytn-ease),
+      box-shadow var(--ytn-ease),
+      background-color var(--ytn-ease) !important;
+
+    /* The label: only the text box and its span. (This rule used to cover every <span> in the
+       button, including the ones inside <yt-icon>, and `width: auto` on those collapses an icon
+       whose size comes from a percentage.) */
+    & :is(.yt-spec-button-shape-next__button-text-content, .yt-spec-button-shape-next__button-text-content > span) {
+      display: inline-block !important;
+      width: auto !important;
+      max-width: none !important;
+      overflow: visible !important;
+      opacity: 1 !important;
+      white-space: nowrap !important;
+      color: var(--ytn-text) !important;
+    }
+
+    /* The bell (and the chevron after it) keep their own size and are always shown. */
+    & :is(.yt-spec-button-shape-next__icon, yt-icon) {
+      flex: none !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      overflow: visible !important;
+    }
+
+    &:hover {
+      transform: translateY(-2px) !important;
+      border-color: var(--ytn-accent) !important;
+      background: color-mix(in srgb, var(--ytn-surface-hi) 86%, transparent) !important;
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--ytn-accent) 24%, transparent) !important;
+
+      & :is(yt-icon, svg) {
+        color: var(--ytn-accent) !important;
+        animation: ytn-bell-wiggle 0.55s ease-in-out;
+        transform-origin: top center;
+      }
+    }
+
+    &:active {
+      transform: scale(0.96) !important;
+    }
+  }
+
+  /* ── Like / Dislike Unified Glass Capsule ── */
+  & ytd-watch-metadata :is(
+    segmented-like-dislike-button-view-model,
+    ytd-segmented-like-dislike-button-renderer
+  ) {
+    display: inline-flex !important;
+    align-items: center !important;
+    border-radius: 999px !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 22%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4) !important;
+    overflow: hidden !important;
+    transition: border-color var(--ytn-ease), box-shadow var(--ytn-ease) !important;
+
+    &:hover {
+      border-color: color-mix(in srgb, var(--ytn-accent) 45%, transparent) !important;
+    }
+  }
+
+  & ytd-watch-metadata :is(
+    segmented-like-dislike-button-view-model,
+    ytd-segmented-like-dislike-button-renderer
+  ) button {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    transition: background-color var(--ytn-ease), color var(--ytn-ease) !important;
+
+    & :is(yt-icon, svg) {
+      transition:
+        transform 0.34s var(--ytn-spring),
+        filter var(--ytn-ease),
+        color var(--ytn-ease) !important;
+    }
+  }
+
+  /* Center divider hairline inside Like/Dislike pill */
+  & ytd-watch-metadata :is(
+    like-button-view-model,
+    #segmented-like-button
+  ) {
+    border-right: 1px solid color-mix(in srgb, var(--ytn-accent) 24%, var(--ytn-border)) !important;
+  }
+
+  /* Like button hover & pressed spring pop */
+  & ytd-watch-metadata :is(
+    like-button-view-model button,
+    #segmented-like-button button
+  ) {
+    &:hover {
+      background: color-mix(in srgb, var(--ytn-accent) 14%, transparent) !important;
+
+      & :is(yt-icon, svg) {
+        color: var(--ytn-accent-hot) !important;
+        transform: rotate(-12deg) translateY(-2px) scale(1.1) !important;
+        filter: drop-shadow(0 0 6px var(--ytn-accent)) !important;
+      }
+    }
+
+    &[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--ytn-accent) 20%, transparent) !important;
+      color: var(--ytn-accent-hot) !important;
+
+      & :is(yt-icon, svg) {
+        color: var(--ytn-accent-hot) !important;
+        filter: drop-shadow(0 0 8px var(--ytn-accent)) !important;
+        animation: ytn-like-pop 0.45s var(--ytn-spring);
+      }
+    }
+  }
+
+  /* Dislike button hover & pressed */
+  & ytd-watch-metadata :is(
+    dislike-button-view-model button,
+    #segmented-dislike-button button
+  ) {
+    &:hover {
+      background: color-mix(in srgb, var(--ytn-text-muted) 14%, transparent) !important;
+
+      & :is(yt-icon, svg) {
+        transform: rotate(10deg) translateY(2px) scale(1.06) !important;
+      }
+    }
+
+    &[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--ytn-text-muted) 20%, transparent) !important;
+    }
+  }
+
+  /* ── Share, Download, Clip, Save & Other Action Pills ── */
+  & ytd-watch-metadata #actions :is(
+    ytd-button-renderer button,
+    ytd-download-button-renderer button,
+    yt-button-view-model button,
+    #button-shape button
+  ) {
+    border-radius: 999px !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
+    transition:
+      transform 0.32s var(--ytn-spring),
+      border-color var(--ytn-ease),
+      background-color var(--ytn-ease),
+      box-shadow var(--ytn-ease) !important;
+
+    & :is(yt-icon, svg) {
+      transition:
+        transform 0.32s var(--ytn-spring),
+        filter var(--ytn-ease),
+        color var(--ytn-ease) !important;
+    }
+
+    &:hover {
+      transform: translateY(-2px) !important;
+      border-color: color-mix(in srgb, var(--ytn-accent) 55%, transparent) !important;
+      background: color-mix(in srgb, var(--ytn-surface-hi) 86%, transparent) !important;
+      box-shadow: 0 6px 18px color-mix(in srgb, var(--ytn-accent) 22%, transparent) !important;
+
+      & :is(yt-icon, svg) {
+        color: var(--ytn-accent) !important;
+        transform: scale(1.08) !important;
+        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ytn-accent) 70%, transparent)) !important;
+      }
+    }
+
+    &:active {
+      transform: scale(0.96) !important;
+    }
+  }
+
+  /* Share Icon Arrow Glide */
+  & ytd-watch-metadata #actions button[aria-label*="Share" i]:hover :is(yt-icon, svg) {
+    transform: translate(2px, -2px) scale(1.1) !important;
+  }
+
+  /* Download Icon Bounce */
+  & ytd-watch-metadata #actions :is(
+    ytd-download-button-renderer button:hover,
+    button[aria-label*="Download" i]:hover
+  ) :is(yt-icon, svg) {
+    animation: ytn-download-bounce 0.65s ease-in-out infinite alternate !important;
+  }
+
+  /* Description Box */
+  & ytd-watch-metadata #description {
+    border: 1px solid var(--ytn-border);
+    border-radius: var(--ytn-radius);
+    background: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
+    transition: border-color var(--ytn-ease), background-color var(--ytn-ease);
+
+    &:hover {
+      border-color: color-mix(in srgb, var(--ytn-accent) 32%, var(--ytn-border));
+    }
+  }
+
+  /* ── Comments Section: Expanding Neon Input Line & Thread Hover Glass ── */
+  & ytd-comment-simplebox-renderer #focused-line {
+    background: var(--ytn-progress) !important;
+    box-shadow: 0 0 10px var(--ytn-accent) !important;
+    transform-origin: center !important;
+    transition: transform 0.35s var(--ytn-out) !important;
+  }
+
+  & ytd-comment-simplebox-renderer #submit-button button:not([disabled]) {
+    background: linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent)) !important;
+    color: var(--ytn-bg) !important;
+    font-weight: 700 !important;
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--ytn-accent) 35%, transparent) !important;
+  }
+
+  & ytd-comment-thread-renderer {
+    padding: 10px 12px !important;
+    border-radius: var(--ytn-radius) !important;
+    border: 1px solid transparent !important;
+    transition:
+      background-color var(--ytn-ease),
+      border-color var(--ytn-ease) !important;
+
+    &:hover {
+      background-color: color-mix(in srgb, var(--ytn-surface) 52%, transparent) !important;
+      border-color: var(--ytn-border) !important;
+    }
+  }
+
+  /* Playlist Page Header & Watch Page Playlist Queue Panel */
+  & ytd-playlist-header-renderer,
+  & ytd-playlist-panel-renderer #container {
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
+    border-radius: var(--ytn-radius) !important;
+    background: color-mix(in srgb, var(--ytn-surface) 68%, transparent) !important;
+    overflow: hidden !important;
+  }
+
+  & ytd-playlist-header-renderer :is(.immersive-header-background-wrapper, .immersive-header-gradient) {
+    opacity: 0.45 !important;
+  }
+
+  & ytd-playlist-panel-video-renderer {
+    margin: 2px 6px !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    transition:
+      transform 0.34s var(--ytn-spring),
+      background-color var(--ytn-ease),
+      box-shadow var(--ytn-ease) !important;
+
+    &:is(:hover, [selected]) {
+      transform: translateX(4px) !important;
+      background: color-mix(in srgb, var(--ytn-accent) 12%, var(--ytn-layer)) !important;
+      box-shadow: inset 3px 0 0 var(--ytn-accent) !important;
+    }
+  }
+
+  /* ── Create (+), Notifications (🔔), Profile Dropdowns (Sidebar Glass Style) ── */
+  & ytd-popup-container tp-yt-iron-dropdown,
+  & ytd-popup-container tp-yt-iron-dropdown #contentWrapper {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  & ytd-popup-container tp-yt-iron-dropdown #contentWrapper > * {
+    border-radius: var(--ytn-radius) !important;
+  }
+
+  & :is(
+    ytd-menu-popup-renderer,
+    ytd-multi-page-menu-renderer,
+    ytd-popup-container tp-yt-iron-dropdown :is(yt-sheet-view-model, yt-contextual-sheet-layout)
+  ) {
+    border-radius: var(--ytn-radius) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) 68%, transparent) !important;
+    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
+    box-shadow:
+      0 16px 36px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 6%, transparent) !important;
+    overflow: hidden !important;
+  }
+
+  /* Dropdown ඇතුළත ඇති default solid background layers transparent කිරීම */
+  & :is(ytd-menu-popup-renderer, ytd-multi-page-menu-renderer) :is(
+    tp-yt-paper-listbox,
+    #container,
+    #header,
+    #sections,
+    #submenu,
+    #submenu-container,
+    ytd-simple-menu-header-renderer,
+    ytd-active-account-header-renderer,
+    yt-multi-page-menu-section-renderer
+  ),
+  & ytd-popup-container tp-yt-iron-dropdown :is(yt-list-view-model, [class*="Sheet"], [class*="List"]) {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+
+  /* Header & Section dividers */
+  & :is(
+    ytd-simple-menu-header-renderer,
+    ytd-active-account-header-renderer,
+    yt-multi-page-menu-section-renderer
+  ) {
+    border-color: var(--ytn-border) !important;
+  }
+
+  /* Create (+), Profile, සහ Menu items: Sidebar items මෙන් rounded + elastic hover + neon bar */
+  & :is(ytd-menu-popup-renderer, ytd-multi-page-menu-renderer) :is(
+    ytd-menu-service-item-renderer > tp-yt-paper-item,
+    ytd-menu-navigation-item-renderer > a#endpoint,
+    ytd-compact-link-renderer > a#endpoint,
+    ytd-toggle-theme-compact-link-renderer > tp-yt-paper-item
+  ),
+  & ytd-popup-container tp-yt-iron-dropdown yt-list-item-view-model {
+    margin: 2px 6px !important;
+    border-radius: 10px !important;
+    background: transparent !important;
+    transition:
+      transform 0.34s var(--ytn-spring),
+      background-color var(--ytn-ease),
+      box-shadow var(--ytn-ease) !important;
+
+    &:hover {
+      transform: translateX(4px) !important;
+      background: color-mix(in srgb, var(--ytn-accent) 12%, var(--ytn-layer)) !important;
+      box-shadow: inset 3px 0 0 var(--ytn-accent) !important;
+    }
+  }
+
+  & :is(ytd-menu-navigation-item-renderer, ytd-compact-link-renderer) > a#endpoint tp-yt-paper-item {
+    background: transparent !important;
+  }
+
+  /* Notifications dropdown list items */
+  & ytd-multi-page-menu-renderer ytd-notification-renderer {
+    margin: 4px 6px !important;
+    border-radius: 12px !important;
+    background: transparent !important;
+    transition:
+      transform 0.34s var(--ytn-spring),
+      background-color var(--ytn-ease),
+      box-shadow var(--ytn-ease) !important;
+
+    &:hover {
+      transform: translateX(4px) !important;
+      background: color-mix(in srgb, var(--ytn-accent) 10%, var(--ytn-layer)) !important;
+      box-shadow: inset 3px 0 0 var(--ytn-accent) !important;
+    }
+  }
+
+  & ytd-notification-renderer > a {
+    background: transparent !important;
+  }
+
+  /* Unread notification dot එකට neon cyan glow ලබා දීම */
+  & ytd-notification-renderer #new {
+    background-color: var(--ytn-accent) !important;
+    box-shadow: 0 0 8px var(--ytn-accent) !important;
+  }
+
+  /* Light declutter */
+  & :is(
+    ytd-statement-banner-renderer,
+    ytd-banner-promo-renderer,
+    ytd-primetime-promo-renderer,
+    ytd-merch-shelf-renderer,
+    ytd-ticket-shelf-renderer
+  ) {
+    display: none !important;
+  }
+}
+
+@keyframes ytn-halo-breathe {
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
+}
+
+@keyframes ytn-bell-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  20%      { transform: rotate(15deg); }
+  40%      { transform: rotate(-12deg); }
+  60%      { transform: rotate(8deg); }
+  80%      { transform: rotate(-5deg); }
+}
+
+@keyframes ytn-like-pop {
+  0%   { transform: scale(1) rotate(0deg); }
+  45%  { transform: scale(1.28) rotate(-14deg) translateY(-2px); }
+  75%  { transform: scale(0.95) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes ytn-download-bounce {
+  from { transform: translateY(-1px) scale(1.06); }
+  to   { transform: translateY(3px) scale(1.06); }
+}
+
+
+/* 9 ── HIDE SHORTS ────────────────────────────────────────────────────────── */
+
+html.ytn-hide-shorts :is(
+  ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+  ytd-rich-section-renderer:has(ytd-rich-grid-slim-media[is-short]),
+  ytd-rich-shelf-renderer[is-shorts],
+  ytd-reel-shelf-renderer,
+  grid-shelf-view-model:has(ytm-shorts-lockup-view-model-v2, ytm-shorts-lockup-view-model),
+  ytd-rich-item-renderer:has(ytm-shorts-lockup-view-model-v2, ytm-shorts-lockup-view-model),
+  yt-horizontal-list-renderer ytm-shorts-lockup-view-model-v2,
+  ytd-video-renderer:has(ytd-thumbnail-overlay-time-status-renderer[overlay-style="SHORTS"]),
+  ytd-compact-video-renderer:has(ytd-thumbnail-overlay-time-status-renderer[overlay-style="SHORTS"]),
+  ytd-grid-video-renderer:has(ytd-thumbnail-overlay-time-status-renderer[overlay-style="SHORTS"]),
+  yt-lockup-view-model:has(a[href^="/shorts/"]),
+  ytd-guide-entry-renderer:has(a#endpoint[title="Shorts"], a#endpoint[href^="/shorts"]),
+  ytd-mini-guide-entry-renderer:has(a#endpoint[title="Shorts"], a#endpoint[href^="/shorts"]),
+  ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+  [data-ytn-shorts]
+) {
+  display: none !important;
+}
+
+
+/* 10 ── FOCUS MODE ─────────────────────────────────────────────────────────── */
+
+html.ytn-focus {
+  & :is(
+    #related,
+    ytd-watch-next-secondary-results-renderer:not(#related *),
+    ytd-comments,
+    ytd-engagement-panel-section-list-renderer[target-id*="comments"],
+    ytd-mini-guide-renderer,
+    tp-yt-app-drawer#guide #guide-content
+  ) {
+    opacity: 0.14;
+    filter: saturate(0.4);
+    transition: opacity 0.35s ease, filter 0.35s ease;
+
+    &:is(:hover, :focus-within) {
+      opacity: 1;
+      filter: none;
+    }
+  }
+}
+
+
+/* 11 ── FLOATING CONTROL PILL (CASCADE POP-IN, ORBITAL RING, COLOR PICKER) ─── */
+
+#ytn-root {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2100;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  font: 500 13px/1.2 Roboto, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  color: var(--ytn-text);
+  -webkit-font-smoothing: antialiased;
+  opacity: 0.55;
+  transition: opacity var(--ytn-ease);
+  pointer-events: none;
+
+  &:is(:hover, :focus-within, [data-open="true"]) {
+    opacity: 1;
+  }
+
+  &[data-fs="true"] {
+    display: none;
+  }
+
+  & > * {
+    pointer-events: auto;
+  }
+}
+
+#ytn-root .ytn-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 248px;
+  max-height: min(calc(100vh - 96px), 640px);
+  padding: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ytn-hairline);
+  border-radius: 22px;
+  background: var(--ytn-glass);
+  backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  transform-origin: 100% 100%;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px) scale(0.94);
+  transition:
+    opacity 0.22s var(--ytn-out),
+    transform 0.5s var(--ytn-spring),
+    visibility 0s linear 0.3s;
+}
+
+#ytn-root[data-open="true"] .ytn-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+/* Animation 7A: Staggered Cascade Pop-In. The toggles and the "Theme color" row share one look. */
+#ytn-root :is(.ytn-opt, .ytn-theme-toggle) {
+  all: unset;
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 16px 0 14px;
+  border-radius: 999px;
+  color: var(--ytn-text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(10px) scale(0.94);
+  transition:
+    background-color var(--ytn-ease),
+    color var(--ytn-ease),
+    opacity 0.28s var(--ytn-out),
+    transform 0.5s var(--ytn-spring);
+
+  &:hover {
+    background: var(--ytn-layer);
+    color: var(--ytn-text);
+  }
+
+  &[aria-pressed="true"],
+  &[aria-expanded="true"] {
+    color: var(--ytn-text);
+  }
+}
+
+#ytn-root .ytn-sep {
+  flex: none;
+  height: 1px;
+  margin: 4px 12px;
+  background: var(--ytn-border);
+  opacity: 0;
+  transition: opacity 0.28s var(--ytn-out);
+}
+
+/* Each row waits its turn, bottom row first, because the panel opens upward.
+   The delay applies to opacity and transform only, never to the hover colours. */
+#ytn-root[data-open="true"] :is(.ytn-opt, .ytn-theme-toggle) {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s, 0s, var(--ytn-d, 0s), var(--ytn-d, 0s);
+}
+
+#ytn-root[data-open="true"] .ytn-sep {
+  opacity: 1;
+  transition-delay: var(--ytn-d, 0s);
+}
+
+/* Five toggles, a separator, then the "Theme color" row. */
+#ytn-root .ytn-panel > :nth-child(1) { --ytn-d: 0.24s; }
+#ytn-root .ytn-panel > :nth-child(2) { --ytn-d: 0.20s; }
+#ytn-root .ytn-panel > :nth-child(3) { --ytn-d: 0.16s; }
+#ytn-root .ytn-panel > :nth-child(4) { --ytn-d: 0.12s; }
+#ytn-root .ytn-panel > :nth-child(5) { --ytn-d: 0.08s; }
+#ytn-root .ytn-panel > :nth-child(6) { --ytn-d: 0.06s; }
+#ytn-root .ytn-panel > :nth-child(7) { --ytn-d: 0.04s; }
+
+#ytn-root :is(.ytn-opt, .ytn-theme-toggle):active {
+  transform: scale(0.97);
+  transition-duration: 0.08s;
+}
+
+#ytn-root .ytn-lamp {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ytn-text-dim);
+  transition: background-color var(--ytn-ease), box-shadow var(--ytn-ease);
+}
+
+#ytn-root .ytn-opt[aria-pressed="true"] .ytn-lamp {
+  background: var(--ytn-accent);
+  box-shadow: 0 0 8px var(--ytn-accent), 0 0 2px var(--ytn-accent-hot);
+}
+
+/* A row another setting has switched off ("Ambient motion" while Lite mode is on). The children are
+   dimmed, not the row, so the row keeps its own pop-in. Its saved value comes back with Lite mode off. */
+#ytn-root .ytn-opt[aria-disabled="true"] {
+  cursor: default;
+
+  & > * {
+    opacity: 0.4;
+  }
+}
+
+/* Theme color row: a dot in the current color, a chevron that turns over. */
+#ytn-root .ytn-theme-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline: -3px;     /* same footprint as the 8px lamp, so the labels line up */
+  border-radius: 50%;
+  background: var(--c, var(--ytn-accent));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    0 0 10px color-mix(in srgb, var(--c, var(--ytn-accent)) 55%, transparent);
+  transition: background-color 0.45s var(--ytn-out), box-shadow 0.45s var(--ytn-out);
+}
+
+#ytn-root .ytn-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  transition: rotate 0.5s var(--ytn-spring);
+
+  & svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+#ytn-root .ytn-theme-toggle[aria-expanded="true"] .ytn-chevron {
+  rotate: 180deg;
+}
+
+/* The picker opens like an accordion: the row's height grows from 0 to its content. */
+#ytn-root .ytn-theme {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.5s var(--ytn-out);
+}
+
+#ytn-root .ytn-theme[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+#ytn-root .ytn-theme-inner {
+  min-height: 0;
+  overflow: hidden;
+  visibility: hidden;      /* out of the tab order and the accessibility tree while closed */
+  opacity: 0;
+  transition: opacity 0.3s var(--ytn-out), visibility 0s linear 0.5s;
+}
+
+#ytn-root .ytn-theme[data-open="true"] .ytn-theme-inner {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0.08s, 0s;
+}
+
+#ytn-root .ytn-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  padding: 8px 10px 4px;
+}
+
+#ytn-root .ytn-swatch {
+  all: unset;
+  pointer-events: auto;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  transition: transform 0.5s var(--ytn-spring), box-shadow 0.3s var(--ytn-out);
+
+  /* Selection ring: it scales in from the swatch instead of switching on. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 2px solid var(--c);
+    opacity: 0;
+    scale: 0.7;
+    transition: opacity 0.25s var(--ytn-out), scale 0.5s var(--ytn-spring);
+  }
+
+  &:hover {
+    transform: scale(1.14);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.34),
+      0 0 14px color-mix(in srgb, var(--c) 60%, transparent);
+  }
+
+  &:active {
+    transform: scale(0.92);
+    transition-duration: 0.08s;
+  }
+
+  &[aria-pressed="true"]::after {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+#ytn-root .ytn-pad {
+  position: relative;
+  box-sizing: border-box;
+  height: 104px;
+  margin: 8px 10px 0;
+  border-radius: 12px;
+  background:
+    linear-gradient(to top, #000, rgba(0, 0, 0, 0)),
+    linear-gradient(to right, #fff, hsl(var(--h, 190) 100% 50%));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+#ytn-root .ytn-pad-thumb {
+  position: absolute;
+  left: calc(var(--s, 100) * 1%);
+  top: calc((100 - var(--v, 100)) * 1%);
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--c, #fff);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  transition: scale 0.4s var(--ytn-spring);
+}
+
+#ytn-root .ytn-pad[data-drag="true"] .ytn-pad-thumb {
+  scale: 1.3;
+}
+
+#ytn-root .ytn-hue {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 20px);
+  height: 12px;
+  margin: 12px 10px 0;
+  padding: 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%),
+    hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%)
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+
+  &::-webkit-slider-runnable-track {
+    height: 12px;
+    background: transparent;
+  }
+
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -3px;
+    border: 0;
+    border-radius: 50%;
+    background: hsl(var(--h, 190) 100% 50%);
+    box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.5);
+    transition: scale 0.4s var(--ytn-spring);
+  }
+
+  &:active::-webkit-slider-thumb {
+    scale: 1.2;
+  }
+}
+
+#ytn-root .ytn-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 10px 6px;
+}
+
+#ytn-root .ytn-hash {
+  flex: none;
+  margin-left: 2px;
+  color: var(--ytn-text-dim);
+  font-weight: 600;
+}
+
+#ytn-root .ytn-hex {
+  all: unset;
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--ytn-border);
+  border-radius: 10px;
+  background: var(--ytn-layer);
+  color: var(--ytn-text);
+  font: 600 13px/28px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  caret-color: var(--ytn-accent);
+  user-select: text;
+  cursor: text;
+  transition: border-color var(--ytn-ease), box-shadow var(--ytn-ease), color var(--ytn-ease);
+
+  &:focus {
+    border-color: var(--ytn-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ytn-accent) 22%, transparent);
+  }
+
+  &[aria-invalid="true"] {
+    color: var(--ytn-text-muted);
+    border-color: var(--ytn-text-dim);
+  }
+}
+
+#ytn-root .ytn-reset {
+  all: unset;
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--ytn-border);
+  border-radius: 50%;
+  background: var(--ytn-layer);
+  color: var(--ytn-text-muted);
+  cursor: pointer;
+  transition:
+    color var(--ytn-ease),
+    border-color var(--ytn-ease),
+    transform 0.5s var(--ytn-spring);
+
+  & svg {
+    width: 16px;
+    height: 16px;
+    transition: rotate 0.6s var(--ytn-spring);
+  }
+
+  &:hover {
+    color: var(--ytn-accent);
+    border-color: var(--ytn-accent);
+
+    & svg {
+      rotate: -200deg;
+    }
+  }
+
+  &:active {
+    transform: scale(0.9);
+    transition-duration: 0.08s;
+  }
+}
+
+/* The line is always reserved. If it appeared only when needed, the pad would jump
+   under the pointer in the middle of a drag (the panel grows upward from the button). */
+#ytn-root .ytn-note {
+  min-height: 16px;
+  margin: 0 12px 8px;
+  overflow: hidden;
+  color: var(--ytn-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Animation 7B: Orbital Neon Ring on Floating Pill Button */
+#ytn-root .ytn-fab {
+  all: unset;
+  position: relative;
+  pointer-events: auto;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ytn-hairline);
+  border-radius: 50%;
+  background: var(--ytn-glass);
+  backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  color: var(--ytn-accent);
+  cursor: pointer;
+  transition:
+    border-color var(--ytn-ease),
+    box-shadow var(--ytn-ease),
+    color var(--ytn-ease),
+    transform 0.5s var(--ytn-spring);
+}
+
+#ytn-root .ytn-fab::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  padding: 1.5px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0%,
+    var(--ytn-accent) 30%,
+    var(--ytn-accent-hot) 50%,
+    transparent 75%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+#ytn-root .ytn-fab:hover,
+#ytn-root[data-open="true"] .ytn-fab {
+  border-color: var(--ytn-accent);
+  box-shadow: var(--ytn-glow-input), 0 6px 20px rgba(0, 0, 0, 0.45);
+  transform: scale(1.06);
+}
+
+#ytn-root .ytn-fab:active {
+  transform: scale(0.94);
+  transition-duration: 0.08s;
+}
+
+/* The ring only spins while it is visible. */
+#ytn-root .ytn-fab:hover::before,
+#ytn-root[data-open="true"] .ytn-fab::before {
+  opacity: 1;
+  animation: ytn-fab-orbit 2.4s linear infinite;
+}
+
+html.ytn-calm #ytn-root .ytn-fab::before {
+  animation: none;
+}
+
+@keyframes ytn-fab-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+#ytn-root .ytn-fab svg {
+  width: 20px;
+  height: 20px;
+}
+
+#ytn-root[data-neon="off"] .ytn-fab {
+  color: var(--ytn-text-muted);
+}
+
+#ytn-root :is(.ytn-opt, .ytn-theme-toggle, .ytn-fab, .ytn-swatch, .ytn-reset, .ytn-pad, .ytn-hue):focus-visible {
+  outline: 2px solid var(--ytn-accent);
+  outline-offset: 2px;
+}
+
+@media print {
+  #ytn-root {
+    display: none !important;
+  }
+}
+
+
+/* 12 ── MOTION EXTRAS: PAGE EASE, MASTHEAD INTRO, THEME REVEAL ───────────── */
+
+/* Page ease. custom.js adds .ytn-nav when YouTube starts loading the next view
+   and removes it when the view is ready, so the page dips and then comes back
+   instead of swapping. Opacity only: no transform, so nothing inside the page
+   changes its containing block. */
+html.ytn-on ytd-page-manager {
+  transition: opacity 0.5s var(--ytn-out);
+}
+
+html.ytn-on.ytn-nav ytd-page-manager {
+  opacity: 0.4;
+  transition-duration: 0.18s;
+}
+
+/* Masthead scroll-linking: 0 → 1 over --ytn-condense-range of scrolling (section 4). */
+@keyframes ytn-condense {
+  from { --ytn-condense: 0; }
+  to   { --ytn-condense: 1; }
+}
+
+/* The one orchestrated moment of a page load: the bar drops in. `backwards`
+   fill means it leaves no value behind, so hiding the bar still works. */
+@keyframes ytn-masthead-in {
+  from {
+    opacity: 0;
+    translate: 0 -28px;
+  }
+}
+
+/* Theme reveal. Picking a color in the pill takes a snapshot of the page and
+   paints the new look as a circle that grows from the swatch you clicked.
+   custom.js sets .ytn-vt and the --ytn-vt-* variables for the duration. */
+html.ytn-vt::view-transition-old(root),
+html.ytn-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.ytn-vt::view-transition-old(root) {
+  z-index: 1;
+}
+
+html.ytn-vt::view-transition-new(root) {
+  z-index: 2;
+  animation: ytn-reveal 0.7s var(--ytn-out) both;
+}
+
+@keyframes ytn-reveal {
+  from { clip-path: circle(0px at var(--ytn-vt-x, 50%) var(--ytn-vt-y, 50%)); }
+  to   { clip-path: circle(var(--ytn-vt-r, 150vmax) at var(--ytn-vt-x, 50%) var(--ytn-vt-y, 50%)); }
+}
+
+/* The pill is captured on its own, so it stays sharp and responds at once. */
+html.ytn-vt #ytn-root {
+  view-transition-name: ytn-ui;
+}
+
+html.ytn-vt::view-transition-group(ytn-ui) {
+  animation: none;
+}
+
+html.ytn-vt::view-transition-old(ytn-ui) {
+  display: none;
+}
+
+html.ytn-vt::view-transition-new(ytn-ui) {
+  animation: none;
+}
+
+
+/* 13 ── LITE MODE ────────────────────────────────────────────────────────── */
+
+/* The "Lite mode" switch in the pill (custom.js puts html.ytn-lite on the page, and also
+   ytn-calm, so everything that is gated on "Ambient motion" is already off).
+
+   What it turns off, and why those:
+     • the aurora         two viewport-sized gradient layers that the GPU recomposites for as long as
+                          the tab is open. In Lite they are removed, not paused.
+     • backdrop-filter    every one, YouTube's own included. A backdrop blur is re-rendered whenever
+                          anything moves behind it, and the masthead, the sidebar and the player bar sit
+                          over a page that scrolls. The glass is made denser instead, so text stays
+                          legible without the blur.
+     • scroll-linked      the masthead stops condensing (it stays full size, so scrolling does no
+       animation          per-frame layout) and cards no longer glide in as they scroll into view.
+     • focus filter       Focus mode still dims with opacity, without the saturate() filter.
+   Colours, borders, glows and hover feedback stay: they cost almost nothing.
+
+   Everything here sits in a cascade layer. Declarations marked !important in a layer beat the
+   !important ones outside layers, whatever their specificity, so this block does not have to
+   repeat the long selectors of the rules it overrides. */
+
+@layer ytn-lite {
+  html.ytn-lite.ytn-on {
+    --ytn-lite-glass: color-mix(in srgb, var(--ytn-surface) 95%, transparent);
+    --ytn-lite-bar:   color-mix(in srgb, var(--ytn-bg) 94%, transparent);
+  }
+
+  /* No aurora. A soft static glow at the top of the page keeps the look; it is painted once. */
+  html.ytn-lite.ytn-on body::before,
+  html.ytn-lite.ytn-on body::after {
+    display: none !important;
+  }
+
+  html.ytn-lite.ytn-on body {
+    background-image: radial-gradient(
+      70% 36vh at 50% 0%,
+      color-mix(in srgb, var(--ytn-accent) 9%, transparent),
+      transparent
+    ) !important;
+    background-repeat: no-repeat !important;
+  }
+
+  /* No backdrop blur anywhere. */
+  html.ytn-lite.ytn-on *,
+  html.ytn-lite.ytn-on *::before,
+  html.ytn-lite.ytn-on *::after {
+    backdrop-filter: none !important;
+  }
+
+  /* The surfaces that used to be glass get a denser fill in its place. */
+  html.ytn-lite.ytn-on ytd-masthead {
+    background: var(--ytn-lite-bar) !important;
+    animation: none !important;       /* no scroll-linked condensing, no intro */
+    transition: translate 0.4s var(--ytn-out) !important;
+  }
+
+  html.ytn-lite.ytn-on :is(
+    ytd-masthead yt-searchbox [class*="SuggestionsContainer"],
+    ytd-masthead yt-searchbox [role="listbox"],
+    .gstl_50 .sbdd_b,
+    tp-yt-app-drawer#guide:not([persistent]) #contentContainer,
+    ytd-menu-popup-renderer,
+    ytd-multi-page-menu-renderer,
+    ytd-popup-container tp-yt-iron-dropdown :is(yt-sheet-view-model, yt-contextual-sheet-layout),
+    .ytp-popup,
+    #ytn-root .ytn-panel,
+    #ytn-root .ytn-fab
+  ) {
+    background: var(--ytn-lite-glass) !important;
+  }
+
+  html.ytn-lite.ytn-on .html5-video-player .ytp-chrome-bottom::before {
+    background: var(--ytn-lite-bar) !important;
+  }
+
+  html.ytn-lite.ytn-on .ytp-tooltip {
+    background-color: var(--ytn-lite-glass) !important;
+  }
+
+  /* Focus mode keeps its dimming but drops the saturate() filter, which would put the whole related
+     list and the comments on a surface of their own. Opacity alone does the job. */
+  html.ytn-lite.ytn-on.ytn-focus :is(
+    #related,
+    ytd-watch-next-secondary-results-renderer:not(#related *),
+    ytd-comments,
+    ytd-engagement-panel-section-list-renderer[target-id*="comments"],
+    ytd-mini-guide-renderer,
+    tp-yt-app-drawer#guide #guide-content
+  ) {
+    filter: none !important;
+  }
+
+  /* Cards no longer animate against the scroll position. */
+  html.ytn-lite.ytn-on :is(
+    ytd-rich-item-renderer,
+    ytd-video-renderer,
+    ytd-grid-video-renderer,
+    ytd-playlist-video-renderer,
+    ytd-playlist-renderer,
+    ytd-channel-renderer,
+    yt-lockup-view-model
+  ) {
+    animation: none !important;
+  }
+}
+
+
+/* 14 ── REDUCED MOTION ───────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ytn-ring: 0;
+  }
+
+  html.ytn-on body::before,
+  html.ytn-on body::after {
+    animation: none !important;
+  }
+
+  /* The masthead keeps its position logic (it must still hide and show) but stops animating. */
+  html.ytn-on ytd-masthead {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html.ytn-on ytd-page-manager {
+    transition: none !important;
+    opacity: 1 !important;
+  }
+
+  html.ytn-on :is(
+    ytd-rich-item-renderer,
+    ytd-video-renderer,
+    ytd-compact-video-renderer,
+    ytd-grid-video-renderer,
+    ytd-playlist-video-renderer,
+    ytd-playlist-renderer,
+    ytd-channel-renderer,
+    ytd-backstage-post-thread-renderer,
+    ytd-playlist-panel-video-renderer,
+    yt-lockup-view-model,
+    ytd-guide-entry-renderer :is(tp-yt-paper-item, a#endpoint),
+    ytd-masthead yt-searchbox [class*="SuggestionsContainer"] :is([class*="SuggestionItem"], [role="option"], li),
+    :is(ytd-menu-popup-renderer, ytd-multi-page-menu-renderer) :is(
+      ytd-menu-service-item-renderer > tp-yt-paper-item,
+      ytd-menu-navigation-item-renderer > a#endpoint,
+      ytd-compact-link-renderer > a#endpoint,
+      ytd-toggle-theme-compact-link-renderer > tp-yt-paper-item,
+      ytd-notification-renderer
+    ),
+    ytd-popup-container tp-yt-iron-dropdown yt-list-item-view-model,
+    ytd-mini-guide-entry-renderer :is(a#endpoint, .guide-entry-wrapper),
+    .ytp-chrome-bottom,
+    .ytp-chrome-controls .ytp-button,
+    .ytp-settings-button svg,
+    .ytp-panel-menu .ytp-menuitem,
+    ytd-watch-flexy :is(#player-theater-container, #player-full-bleed-container, #full-bleed-container, #player-container-outer),
+    ytd-watch-metadata ytd-video-owner-renderer :is(#avatar, yt-img-shadow),
+    ytd-watch-metadata ytd-subscribe-button-renderer button,
+    ytd-watch-metadata ytd-subscribe-button-renderer button :is(yt-icon, svg),
+    ytd-watch-metadata :is(segmented-like-dislike-button-view-model, ytd-segmented-like-dislike-button-renderer) button :is(yt-icon, svg),
+    ytd-watch-metadata #actions :is(ytd-button-renderer button, ytd-download-button-renderer button, yt-button-view-model button, #button-shape button),
+    ytd-watch-metadata #actions :is(ytd-button-renderer button, ytd-download-button-renderer button, yt-button-view-model button, #button-shape button) :is(yt-icon, svg),
+    ytd-comment-simplebox-renderer #focused-line
+  ) {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+  }
+
+  /* The pulsing glows live on pseudo-elements now. */
+  html.ytn-on :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer)[active] :is(tp-yt-paper-item, a#endpoint, .guide-entry-wrapper)::after,
+  html.ytn-on ytd-watch-flexy :is(#player-theater-container, #player-full-bleed-container, #full-bleed-container, #player-container-outer)::after {
+    animation: none !important;
+  }
+
+  html.ytn-on :is(
+    ytd-rich-item-renderer,
+    ytd-video-renderer,
+    ytd-compact-video-renderer,
+    ytd-grid-video-renderer,
+    ytd-playlist-video-renderer,
+    ytd-playlist-renderer,
+    ytd-channel-renderer,
+    ytd-backstage-post-thread-renderer,
+    yt-lockup-view-model,
+    ytd-watch-metadata ytd-subscribe-button-renderer:not([subscribed]) button
+  )::after,
+  html.ytn-on :is(ytd-thumbnail, ytd-playlist-thumbnail, yt-thumbnail-view-model, yt-collection-thumbnail-view-model) :is(img, .yt-core-image) {
+    transition: none !important;
+    transform: none !important;
+  }
+
+  html.ytn-focus :is(#related, ytd-watch-next-secondary-results-renderer, ytd-comments) {
+    transition: none !important;
+  }
+
+  #ytn-root,
+  #ytn-root *,
+  #ytn-root .ytn-fab::before {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  #ytn-root .ytn-panel,
+  #ytn-root :is(.ytn-opt, .ytn-theme-toggle) {
+    transform: none !important;
+  }
+}
