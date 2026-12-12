@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "YouTube Neon Obsidian",
   "short_name": "YT Neon",
-  "version": "2.1.0",
-  "description": "Client-side neon-on-obsidian restyle of youtube.com with smooth motion, a theme color picker and a floating control pill: Neon UI, Hide Shorts, Focus mode, Ambient motion and a Lite mode for older PCs.",
+  "version": "2.2.0",
+  "description": "Client-side neon-on-obsidian restyle of youtube.com with liquid glass, smooth motion, a theme color picker and a floating control pill: Neon UI, Liquid glass, Hide Shorts, Focus mode, Ambient motion and a Lite mode for older PCs.",
   "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon-16.png",

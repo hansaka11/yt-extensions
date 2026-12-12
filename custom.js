@@ -1,23 +1,26 @@
 /* ==========================================================================
-   YouTube Neon Obsidian  ·  custom.js  (v2.1)
+   YouTube Neon Obsidian  ·  custom.js  (v2.2)
    --------------------------------------------------------------------------
    Runs at document_start on https://www.youtube.com/* (see manifest.json).
 
    What it does
      • Mirrors the saved preferences onto <html> as classes, so custom.css
        does all the styling:   ytn-on · ytn-hide-shorts · ytn-focus · ytn-calm
-                               ytn-lite
+                               ytn-lite · ytn-liquid · ytn-lens
      • Theme color: turns one accent color (any hex) into the four accent
        tokens the stylesheet uses, with a contrast floor so it stays readable
        on the obsidian background. Written to <html> as CSS variables.
-     • Floating pill with five toggles and a color picker (presets, a
+     • Floating pill with six toggles and a color picker (presets, a
        saturation/brightness pad, a hue slider and a hex field). The change
        is revealed as a circle that grows from the swatch you clicked.
+     • Liquid glass: builds the four SVG lens filters (a displacement map drawn
+       on a canvas) that bend what is behind the glass bars, menus and pill,
+       and tells the stylesheet when they are ready (ytn-lens).
      • Lite mode: one switch for older laptops and integrated graphics. It puts
-       ytn-lite (no aurora, no blur, no scroll animation) and ytn-calm on <html>,
-       and stops the cursor light, the page ease and the theme reveal here.
-     • Cursor light on cards: writes the pointer position to the one card
-       under the cursor, nothing else.
+       ytn-lite (no aurora, no blur, no lens, no scroll animation) and ytn-calm
+       on <html>, and stops the cursor light, the page ease and the theme reveal here.
+     • Cursor light: writes the pointer position to the one card, or glass
+       surface, under the cursor, nothing else.
      • Marks SPA navigation (ytn-nav) so the page can ease between views.
      • Records the page type on <html data-ytn-page="…">.
      • Survives YouTube's single-page navigation. A MutationObserver collects
@@ -47,6 +50,7 @@
   /** What a fresh install starts with. Flip a value to change the default. */
   const DEFAULT_PREFS = Object.freeze({
     neon: true,
+    liquid: true,
     hideShorts: true,
     focus: false,
     motion: true,
@@ -57,12 +61,16 @@
   /** Rows in the pill, top to bottom. `key` must be a boolean key of DEFAULT_PREFS. */
   const OPTIONS = Object.freeze([
     { key: 'neon',       label: 'Neon UI',        hint: 'Restyle YouTube with the neon obsidian theme' },
+    { key: 'liquid',     label: 'Liquid glass',   hint: 'Lens refraction and a highlight that follows your cursor on the glass bars, menus and pill. Off keeps plain frosted glass' },
     { key: 'hideShorts', label: 'Hide Shorts',    hint: 'Hide Shorts shelves and the Shorts link' },
     { key: 'focus',      label: 'Focus mode',     hint: 'Dim the sidebar and comments while watching' },
     { key: 'motion',     label: 'Ambient motion', hint: 'Aurora drift, glow pulses and the light that follows your cursor' },
-    { key: 'lite',       label: 'Lite mode',      hint: 'No aurora, no blur, no scroll animation: smoother on older laptops and integrated graphics' },
+    { key: 'lite',       label: 'Lite mode',      hint: 'No aurora, no blur, no lens, no scroll animation: smoother on older laptops and integrated graphics' },
   ]);
   const TOGGLE_KEYS = Object.freeze(OPTIONS.map((option) => option.key));
+
+  /** Rows that Lite mode switches off while it is on. They read as off and cannot be clicked; the saved value comes back with Lite off. */
+  const LITE_LOCKED = Object.freeze(new Set(['motion', 'liquid']));
 
   /** Swatches in the color picker. Any other color can be made with the pad. */
   const PRESETS = Object.freeze([
@@ -85,6 +93,8 @@
     focus: 'ytn-focus',
     calm: 'ytn-calm',       // "Ambient motion" is off (or Lite mode is on)
     lite: 'ytn-lite',       // "Lite mode" is on
+    liquid: 'ytn-liquid',   // "Liquid glass" is on (and Neon UI is on, and Lite mode is off)
+    lens: 'ytn-lens',       // ... and the lens filters are built and the page accepted them
     nav: 'ytn-nav',         // a YouTube navigation is in flight
     reveal: 'ytn-vt',       // a theme-change view transition is running
   });
@@ -282,6 +292,8 @@
   let lastHref = location.href;
   let widget = null;          // see buildWidget()
   let tornDown = false;
+  let lensState = 'idle';     // idle → building → ready | failed (see section 8)
+  let lensSvg = null;         // the <svg id="ytn-defs"> that holds the lens filters
 
   let scanTimer = 0;
   let idleHandle = 0;
@@ -317,6 +329,9 @@
 
   /** Motion that moves without being asked for needs the setting on, Lite mode off and no OS-level objection. */
   const canAnimate = () => state.neon && state.motion && !state.lite && !reducedMotion.matches;
+
+  /** The glass material: Liquid glass on, the theme on, Lite mode off. */
+  const wantsLiquid = () => state.neon && state.liquid && !state.lite;
 
 
   /* 4 ── STORAGE ────────────────────────────────────────────────────────── */
@@ -397,6 +412,10 @@
     // Lite mode implies "calm": everything custom.css gates on Ambient motion stops with it,
     // while the saved Ambient motion value is left alone and comes back with Lite mode off.
     ROOT.classList.toggle(CLASS.calm, !state.motion || state.lite);
+    // Liquid glass needs the theme and is off in Lite mode. The lens (the bending) also needs its filters.
+    const liquid = wantsLiquid();
+    ROOT.classList.toggle(CLASS.liquid, liquid);
+    ROOT.classList.toggle(CLASS.lens, liquid && lensState === 'ready');
   }
 
   const THEME_VARS = ['--ytn-accent', '--ytn-accent-2', '--ytn-accent-hot', '--ytn-accent-3'];
@@ -417,6 +436,7 @@
   function applyState() {
     applyRootClasses();
     applyTheme();
+    spotTarget = null;                  // a setting changed: the next pointer move looks its surface up again
     if (!canAnimate()) releaseSpotlight();
     syncWidget();
     fullScan = true;
@@ -433,7 +453,7 @@
 
   function toggle(key) {
     if (!TOGGLE_KEYS.includes(key)) return;
-    if (key === 'motion' && state.lite) return;   // Lite mode owns motion while it is on (the row is shown as off)
+    if (state.lite && LITE_LOCKED.has(key)) return;   // Lite mode owns these while it is on (the rows are shown as off)
     state = { ...state, [key]: !state[key] };
     applyState();
     savePrefs();
@@ -447,7 +467,7 @@
   /** True for a pointer event that, during a reveal, is really aimed at the pill. */
   const overPillDuringReveal = (event) =>
     Boolean(widget) && ROOT.classList.contains(CLASS.reveal) &&
-    [widget.fab, widget.root.querySelector('.ytn-panel')].some((part) => hitsElement(part, event));
+    [widget.fab, widget.panel].some((part) => hitsElement(part, event));
 
   /** Circle that grows from (x, y) and paints the new color over the old one. */
   let revealRun = 0;
@@ -744,14 +764,50 @@
     );
     const theme = h('div', { class: 'ytn-theme', id: 'ytn-theme', 'data-open': 'false' }, pickerParts.inner);
 
+    // The glass that follows the pointer from row to row (custom.css: .ytn-bubble). It is the first child,
+    // so it paints under the rows, and it is not counted when the rows are numbered below.
+    const bubble = h('div', { class: 'ytn-bubble', 'aria-hidden': 'true' });
+
     const panel = h(
       'div',
       { class: 'ytn-panel', id: 'ytn-panel', role: 'group', 'aria-label': 'YouTube Neon controls' },
+      bubble,
       ...Object.values(buttons),
       h('div', { class: 'ytn-sep', role: 'separator' }),
       themeToggle,
       theme,
     );
+
+    // The panel opens upward, so the rows appear from the bottom. Number them that way (0 = the lowest)
+    // and let custom.css turn the number into a delay: a new row needs no change in the stylesheet.
+    [...panel.children]
+      .filter((node) => node !== bubble && node !== theme)
+      .reverse()
+      .forEach((row, index) => row.style.setProperty('--ytn-n', String(index)));
+
+    const rowAt = (node) => (node instanceof Element ? node.closest('.ytn-opt, .ytn-theme-toggle') : null);
+    const moveBubble = (row) => {
+      if (row) {
+        panel.style.setProperty('--ytn-by', `${row.offsetTop}px`);
+        panel.style.setProperty('--ytn-bh', `${row.offsetHeight}px`);
+      }
+      panel.dataset.bubble = row ? 'on' : 'off';
+    };
+    panel.addEventListener('pointerover', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      const row = rowAt(event.target);
+      if (row) moveBubble(row);
+      else if (event.target instanceof Element && event.target.closest('.ytn-theme, .ytn-sep')) moveBubble(null);
+      // Over the 2px gap between two rows: the bubble stays where it was, instead of blinking.
+    });
+    panel.addEventListener('pointerleave', () => moveBubble(null));
+    panel.addEventListener('focusin', (event) => {
+      const row = rowAt(event.target);
+      if (row && row.matches(':focus-visible')) moveBubble(row);
+    });
+    panel.addEventListener('focusout', (event) => {
+      if (!panel.contains(event.relatedTarget)) moveBubble(null);
+    });
 
     const fab = h(
       'button',
@@ -802,13 +858,14 @@
       root.addEventListener(type, (event) => event.stopPropagation());
     }
 
-    return { root, fab, buttons, theme, themeToggle, themeDot, ...pickerParts };
+    return { root, fab, panel, buttons, theme, themeToggle, themeDot, ...pickerParts };
   }
 
   function setOpen(open) {
     if (!widget) return;
     widget.root.dataset.open = String(open);
     widget.fab.setAttribute('aria-expanded', String(open));
+    widget.panel.dataset.bubble = 'off';    // it opens, and closes, without a stale highlight
   }
 
   function setThemeOpen(open) {
@@ -845,8 +902,8 @@
   function syncWidget() {
     if (!widget) return;
     for (const { key } of OPTIONS) {
-      // "Ambient motion" reads as off, and is not clickable, while Lite mode is on.
-      const locked = key === 'motion' && state.lite;
+      // "Ambient motion" and "Liquid glass" read as off, and are not clickable, while Lite mode is on.
+      const locked = state.lite && LITE_LOCKED.has(key);
       widget.buttons[key].setAttribute('aria-pressed', String(state[key] && !locked));
       if (locked) widget.buttons[key].setAttribute('aria-disabled', 'true');
       else widget.buttons[key].removeAttribute('aria-disabled');
@@ -870,48 +927,243 @@
   }
 
 
-  /* 8 ── CURSOR LIGHT ───────────────────────────────────────────────────────
-     custom.css draws a soft rim on the hovered card. The only job here is to
-     tell that one card where the pointer is, once per frame.                 */
+  /* 8 ── LIQUID GLASS LENS ──────────────────────────────────────────────────
+     The bending in "Liquid glass" is an SVG filter used as a backdrop-filter. It displaces the pixels
+     behind a surface by a map that is zero in the middle and pushes inward along the rim, which is what
+     a thick convex lens does to whatever is behind it. The maps are drawn once on a canvas and handed to
+     the filters as PNG data URIs. Four filters cover every glass surface, because a map stretches with the
+     element it is applied to (objectBoundingBox units), so the masthead's scroll-linked resizing needs no
+     script. custom.css names them in its --ytn-bf-* tokens, and only when <html> has .ytn-lens.
 
-  let spotCard = null;
+     The filters are built at idle, and only for someone who has Liquid glass on. A page whose policy
+     refuses data: images would show the displacement as a flat shift instead of a lens, so a probe image
+     with the same URI is loaded first: .ytn-lens is added only when it comes back. Without it, the glass is
+     still blurred, tinted and lit at the edge; only the bending is missing.                              */
+
+  const LENS_SVG_ID = 'ytn-defs';
+
+  /**
+   * One displacement map as a PNG data URI. Red is the x offset, green the y offset, 128 means "no shift".
+   * The offset grows toward the rim and points inward there, so the content under the rim is magnified.
+   *   w, h    size of the map in px; it is stretched to the element
+   *   r       corner radius of the glass, in map px
+   *   bezel   width of the curved rim, in map px
+   *   power   how steeply the bend rises toward the edge (higher: a flatter middle and a sharper rim)
+   *   axis    'y' bends the top and bottom edges only (long bars); 'both' follows a rounded box
+   */
+  function lensMap({ w, h, r = 0, bezel, power, axis = 'both' }) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const context = canvas.getContext('2d');
+    if (!context) return '';
+    const image = context.createImageData(w, h);
+    const px = image.data;
+    const hx = w / 2;
+    const hy = h / 2;
+    const radius = Math.min(r, hx, hy);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = x + 0.5 - hx;
+        const dy = y + 0.5 - hy;
+        let nx = 0;
+        let ny = 0;
+        let depth;               // how far inside the edge this pixel is
+        if (axis === 'y') {
+          depth = hy - Math.abs(dy);
+          ny = Math.sign(dy);
+        } else {
+          // Signed distance to a rounded box, and the outward normal there.
+          const qx = Math.abs(dx) - (hx - radius);
+          const qy = Math.abs(dy) - (hy - radius);
+          const ox = Math.max(qx, 0);
+          const oy = Math.max(qy, 0);
+          const outside = Math.hypot(ox, oy);
+          depth = radius - (outside + Math.min(Math.max(qx, qy), 0));
+          if (outside > 0) {
+            nx = (Math.sign(dx) * ox) / outside;
+            ny = (Math.sign(dy) * oy) / outside;
+          } else if (qx > qy) {
+            nx = Math.sign(dx);
+          } else {
+            ny = Math.sign(dy);
+          }
+        }
+        const bend = (1 - clamp(depth / bezel, 0, 1)) ** power;
+        const i = (y * w + x) * 4;
+        px[i] = Math.round(128 - 127 * nx * bend);
+        px[i + 1] = Math.round(128 - 127 * ny * bend);
+        px[i + 2] = 128;
+        px[i + 3] = 255;
+      }
+    }
+    context.putImageData(image, 0, 0);
+    return canvas.toDataURL('image/png');
+  }
+
+  /** The three maps the four filters share. Tuned together with the rim and fill tokens in custom.css. */
+  const LENS_MAPS = Object.freeze({
+    bar: { w: 4, h: 64, bezel: 15, power: 2.6, axis: 'y' },          // masthead, player capsule
+    box: { w: 128, h: 128, r: 18, bezel: 10, power: 2.4 },           // menus, popups, the search dropdown
+    orb: { w: 96, h: 96, r: 48, bezel: 25, power: 1.8 },             // the pill's round button
+  });
+
+  /** [filter id, map, displacement in px, colour split]. A split fringes the rim with colour, like real glass. */
+  const LENS_FILTERS = Object.freeze([
+    ['ytn-lens-bar', 'bar', 34, 0],
+    ['ytn-lens-box', 'box', 28, 0],
+    ['ytn-lens-box-prism', 'box', 28, 0.07],
+    ['ytn-lens-orb-prism', 'orb', 22, 0.07],
+  ]);
+
+  function svgElement(tag, attrs) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
+    return node;
+  }
+
+  /** One filter: map → displacement. With a split, red, green and blue are displaced by slightly different amounts. */
+  function lensFilter(id, href, scale, split) {
+    const filter = svgElement('filter', { id, x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' });
+    filter.append(svgElement('feImage', { href, result: 'map', preserveAspectRatio: 'none' }));
+    const displace = (amount, result) => svgElement('feDisplacementMap', {
+      in: 'SourceGraphic', in2: 'map', scale: amount, xChannelSelector: 'R', yChannelSelector: 'G', result,
+    });
+    if (!split) {
+      filter.append(displace(scale, 'lens'));
+      return filter;
+    }
+    const channels = [
+      ['r', scale * (1 + split), '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'],
+      ['g', scale, '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0'],
+      ['b', scale * (1 - split), '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0'],
+    ];
+    for (const [name, amount, values] of channels) {
+      filter.append(displace(amount, `d${name}`));
+      filter.append(svgElement('feColorMatrix', { in: `d${name}`, type: 'matrix', values, result: name }));
+    }
+    filter.append(svgElement('feBlend', { in: 'r', in2: 'g', mode: 'screen', result: 'rg' }));
+    filter.append(svgElement('feBlend', { in: 'rg', in2: 'b', mode: 'screen' }));
+    return filter;
+  }
+
+  /** Builds the filters once (and puts them back if the page drops them), then checks that the page accepts them. */
+  function ensureLens() {
+    if (lensState === 'building' || lensState === 'failed' || !document.body) return;
+    if (lensState === 'ready') {
+      if (lensSvg && !lensSvg.isConnected) document.body.append(lensSvg);
+      return;
+    }
+    lensState = 'building';
+    try {
+      const uris = {};
+      for (const [name, options] of Object.entries(LENS_MAPS)) {
+        uris[name] = lensMap(options);
+        if (!uris[name]) throw new Error('canvas unavailable');
+      }
+      const svg = svgElement('svg', { id: LENS_SVG_ID, 'aria-hidden': 'true', focusable: 'false' });
+      for (const [id, map, scale, split] of LENS_FILTERS) svg.append(lensFilter(id, uris[map], scale, split));
+      document.body.append(svg);
+      lensSvg = svg;
+
+      const probe = new Image();
+      probe.onload = () => {
+        if (tornDown) return;
+        lensState = 'ready';
+        applyRootClasses();
+      };
+      probe.onerror = () => {
+        lensState = 'failed';
+        svg.remove();
+        lensSvg = null;
+      };
+      probe.src = uris.box;
+    } catch {
+      lensState = 'failed';
+    }
+  }
+
+
+  /* 9 ── CURSOR LIGHT ───────────────────────────────────────────────────────
+     Two kinds of surface catch the pointer's light:
+       cards   custom.css draws a soft rim on the hovered card        (--ytn-mx, --ytn-my)
+       glass   the masthead, the player's control capsule and the pill carry a highlight that
+               follows the pointer while Liquid glass is on                (--ytn-gx, --ytn-gy)
+     The only job here is to tell the one surface under the cursor where the pointer is, once per frame.
+     The glass pair is registered in custom.css as non-inherited, so a move restyles that one element
+     and not everything inside it.                                                                       */
+
+  const GLASS_SELECTOR = [
+    'ytd-masthead',
+    '.html5-video-player .ytp-chrome-bottom',
+    '#ytn-root .ytn-panel',
+    '#ytn-root .ytn-fab',
+  ].join(',');
+  const LIGHT_SELECTOR = `${CARD_SELECTOR},${GLASS_SELECTOR}`;
+
+  let spot = null;            // the surface under the pointer
+  let spotIsGlass = false;
+  let spotTarget = null;      // the last element the pointer was over (moving inside one element asks the same question)
   let spotX = 0;
   let spotY = 0;
   let spotFrame = 0;
 
   function paintSpotlight() {
     spotFrame = 0;
-    if (!spotCard) return;
-    const rect = spotCard.getBoundingClientRect();
-    spotCard.style.setProperty('--ytn-mx', `${(spotX - rect.left).toFixed(1)}px`);
-    spotCard.style.setProperty('--ytn-my', `${(spotY - rect.top).toFixed(1)}px`);
+    if (!spot) return;
+    const rect = spot.getBoundingClientRect();
+    const [xName, yName] = spotIsGlass ? ['--ytn-gx', '--ytn-gy'] : ['--ytn-mx', '--ytn-my'];
+    spot.style.setProperty(xName, `${(spotX - rect.left).toFixed(1)}px`);
+    spot.style.setProperty(yName, `${(spotY - rect.top).toFixed(1)}px`);
   }
 
-  function releaseSpotlight() {
+  /** The pointer left the surface. A card drops its light at once; glass keeps the last position, so the highlight fades where it was. */
+  function leaveSpot() {
     if (spotFrame) cancelAnimationFrame(spotFrame);
     spotFrame = 0;
-    if (spotCard) {
-      spotCard.style.removeProperty('--ytn-mx');
-      spotCard.style.removeProperty('--ytn-my');
+    if (spot && !spotIsGlass) {
+      spot.style.removeProperty('--ytn-mx');
+      spot.style.removeProperty('--ytn-my');
     }
-    spotCard = null;
+    spot = null;
+    spotIsGlass = false;
+  }
+
+  /** Motion is off or the extension is going away: nothing keeps a position. */
+  function releaseSpotlight() {
+    leaveSpot();
+    spotTarget = null;
+    for (const surface of document.querySelectorAll(GLASS_SELECTOR)) {
+      surface.style.removeProperty('--ytn-gx');
+      surface.style.removeProperty('--ytn-gy');
+    }
   }
 
   function onPointerMove(event) {
     if (event.pointerType !== 'mouse' || !canAnimate()) return;
-    const card = event.target instanceof Element ? event.target.closest(CARD_SELECTOR) : null;
-    if (card !== spotCard) {
-      releaseSpotlight();
-      spotCard = card;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target !== spotTarget) {
+      spotTarget = target;
+      // Still inside the surface it was in: no lookup. Otherwise one closest() for cards and glass together.
+      let surface = null;
+      if (target) surface = spot && spot.contains(target) ? spot : target.closest(LIGHT_SELECTOR);
+      if (surface !== spot) {
+        leaveSpot();
+        const glass = surface !== null && surface.matches(GLASS_SELECTOR);
+        if (!glass || state.liquid) {      // glass takes the light only with Liquid glass on
+          spot = surface;
+          spotIsGlass = glass;
+        }
+      }
     }
-    if (!card) return;
+    if (!spot) return;
     spotX = event.clientX;
     spotY = event.clientY;
     if (!spotFrame) spotFrame = requestAnimationFrame(paintSpotlight);
   }
 
 
-  /* 9 ── NAVIGATION EASING ──────────────────────────────────────────────────
+  /* 10 ── NAVIGATION EASING ─────────────────────────────────────────────────
      custom.css dips the page while YouTube loads the next view and brings it
      back when the view is ready. A timer clears the dip if no finish event
      ever comes.                                                              */
@@ -930,7 +1182,7 @@
   }
 
 
-  /* 10 ── SCANNING (MutationObserver safety net) ───────────────────────────── */
+  /* 11 ── SCANNING (MutationObserver safety net) ───────────────────────────── */
 
   function scan() {
     idleHandle = 0;
@@ -942,6 +1194,7 @@
     if (location.href !== lastHref) syncPage();   // navigation whose event we missed
     applyRootClasses();
     ensureWidget();
+    if (wantsLiquid() || lensState === 'ready') ensureLens();
 
     if (state.hideShorts && !SHORTS_EXEMPT_PAGES.has(page)) {
       if (fullScan) {
@@ -996,7 +1249,7 @@
   });
 
 
-  /* 11 ── LIFECYCLE ──────────────────────────────────────────────────────── */
+  /* 12 ── LIFECYCLE ──────────────────────────────────────────────────────── */
 
   /** Leaves the page as plain YouTube. Used when the extension was reloaded. */
   function teardown() {
@@ -1007,6 +1260,8 @@
     clearTimeout(navTimer);
     if (idleHandle && typeof cancelIdleCallback === 'function') cancelIdleCallback(idleHandle);
     releaseSpotlight();
+    if (lensSvg) lensSvg.remove();
+    lensSvg = null;
     domObserver.disconnect();
     rootObserver.disconnect();
     for (const [target, type, handler, options] of listeners) {

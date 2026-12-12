@@ -2,10 +2,10 @@
 
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-0e7490?style=flat-square&labelColor=0c0f17)
 ![Chrome, Edge and Brave 120+](https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Brave-120%2B-0e7490?style=flat-square&labelColor=0c0f17)
-![Version 2.1.0](https://img.shields.io/badge/version-2.1.0-0e7490?style=flat-square&labelColor=0c0f17)
+![Version 2.2.0](https://img.shields.io/badge/version-2.2.0-0e7490?style=flat-square&labelColor=0c0f17)
 ![MIT license](https://img.shields.io/badge/license-MIT-0e7490?style=flat-square&labelColor=0c0f17)
 
-**A neon-on-obsidian restyle of desktop YouTube.** Floating glass bars, a slow ambient aurora, a player that sits in its own glass capsule, a theme color you can change in two clicks, and a Lite mode for older PCs.
+**A neon-on-obsidian restyle of desktop YouTube.** Floating liquid-glass bars that bend what is behind them, a slow ambient aurora, a player that sits in its own glass capsule, a theme color you can change in two clicks, and a Lite mode for older PCs.
 
 It is one stylesheet and one small content script. Everything runs inside your browser: no accounts, no tracking, no network requests.
 
@@ -13,6 +13,7 @@ It is one stylesheet and one small content script. Everything runs inside your b
 - [Screenshots](#screenshots)
 - [Installation](#installation-chrome-edge-brave)
 - [Using the control pill](#using-the-control-pill)
+- [Liquid glass](#liquid-glass)
 - [Lite mode and performance](#lite-mode-and-performance)
 - [Customization](#customization)
 - [Project structure](#project-structure)
@@ -26,13 +27,15 @@ It is one stylesheet and one small content script. Everything runs inside your b
 ## Key features
 
 - **Neon Obsidian palette.** A near-black canvas (`#050508`), slate surfaces and one electric accent, cyan by default. The accent drives the glows, focus rings, scrubber and active states. Every color is a CSS variable, so the whole look can be retuned in one place.
+- **Liquid glass.** The masthead, the player capsule, menus and popups, tooltips, the sidebar and the control pill are one material: a clear tinted fill, a lens that bends whatever is behind the rim of the glass (an SVG displacement map, with a faint color fringe on the pill), a lit edge, and a highlight that follows your cursor across it. It has its own switch in the pill. Off, you keep plain frosted glass. See [Liquid glass](#liquid-glass).
+- **Motion that responds.** The top bar drops in like a bead of liquid and settles. Menus and popups spring open and their rows follow one after another, the sidebar entries slide in, the player capsule squashes away when the controls hide, hovered player buttons light a small glass key, and the scrubber is a glass bead. In the pill, the switches are glass with a thumb that stretches while you press it, a bubble glides from row to row under the pointer, and the panel opens like a drop settling. All of it stops under `prefers-reduced-motion`, and the staggers also stop with **Ambient motion** off or **Lite mode** on.
 - **Ambient aurora.** Two soft gradient lights drift behind the page. They move with `transform` only, with no `filter: blur()` and no `will-change`, so they stay on the GPU compositor and cost the CPU nothing.
 - **Floating glass masthead and sidebar.** The top bar floats as a rounded glass bar and condenses as you scroll, using the browser's own scroll-driven animation instead of a scroll listener. The search box is one pill: a flush search button on the right, and a mic circle with exactly the same height beside it. The sidebar is a rounded, translucent card that lets the aurora show through, and it blurs what is behind it when it opens as an overlay drawer.
 - **Glass player capsule.** The control bar floats above the bottom edge inside a balanced glass capsule, with equal padding on both sides. Play, volume, time, the autoplay toggle and the right-hand icons share one midline. YouTube keeps control of the bar's width, position and progress bar. Seek-preview thumbnails keep YouTube's own storyboard image inside a glass frame, with a readable timestamp chip.
 - **Shorts hider.** Removes Shorts shelves, Shorts in feeds and search results, and the Shorts link in the sidebar. On by default.
 - **Focus mode.** On watch pages it dims the related videos, the comments and the sidebar until you hover or focus them, so the video gets all the attention.
 - **Theme color picker.** Ten presets plus a free picker (saturation and brightness pad, hue slider, hex field). One color becomes the four accent tokens, with a contrast floor so it stays readable on the dark background. The change is revealed as a circle growing from the swatch you clicked.
-- **Built for low-end machines.** Glass blur is used only on floating and overlay surfaces, never on feed cards or comments. Every animation that runs forever animates `transform` or `opacity` only. One switch, **Lite mode**, removes the aurora, every blur and the scroll animations. See [Lite mode and performance](#lite-mode-and-performance).
+- **Built for low-end machines.** Glass blur is used only on floating and overlay surfaces, never on feed cards or comments. Every animation that runs forever animates `transform` or `opacity` only. One switch, **Lite mode**, removes the aurora, every blur and lens, and the scroll animations. See [Lite mode and performance](#lite-mode-and-performance).
 - **Accessible by default.** `prefers-reduced-motion` is respected, keyboard focus is always visible, and your choices are saved and kept in sync across open tabs.
 
 ---
@@ -115,13 +118,31 @@ The glowing ring in the bottom-right corner opens the pill. It fades back while 
 | Row | What it does |
 | --- | --- |
 | **Neon UI** | The master switch. Off gives you stock YouTube back, instantly. |
+| **Liquid glass** | The lens, the lit edge and the highlight that follows your cursor on the glass surfaces. Off keeps plain frosted glass. |
 | **Hide Shorts** | Removes Shorts shelves, results and the sidebar link. |
 | **Focus mode** | Dims the sidebar, related videos and comments on watch pages until you hover them. |
-| **Ambient motion** | The aurora drift, glow pulses and the light that follows your cursor over cards. |
-| **Lite mode** | No aurora, no blur, no scroll animation. For older laptops and integrated graphics. |
+| **Ambient motion** | The aurora drift, glow pulses, the stagger animations, and the light that follows your cursor over cards and glass. |
+| **Lite mode** | No aurora, no blur, no lens, no scroll animation. For older laptops and integrated graphics. |
 | **Theme color** | Ten presets plus a free picker. *Cyan* and *Reset* restore the colors in `custom.css`. |
 
-Your choices are saved in the browser and shared between tabs.
+Your choices are saved in the browser and shared between tabs. An existing install picks up **Liquid glass** switched on, because the setting did not exist before 2.2.0.
+
+---
+
+## Liquid glass
+
+Every glass surface is built from the same four layers:
+
+1. **A clear tinted fill.** Lighter than the frosted glass it replaces (`--ytn-clear` is 1 while Liquid glass is on), with a small blur (`--ytn-lg-blur`, 3px) so the page behind stays recognisable.
+2. **A lens.** The browser displaces the pixels behind the rim of the surface, pushing them inward the way a thick convex lens does. It is an SVG filter used as a `backdrop-filter`, driven by a displacement map that `custom.js` draws once on a canvas. Four filters (`#ytn-lens-bar`, `-box`, `-box-prism`, `-orb-prism`) cover everything, because the map stretches with the element, so the masthead can keep condensing on scroll with no script involved. The pill's panel and button use the *prism* variants, which displace red, green and blue by slightly different amounts for a faint color fringe on the rim.
+3. **A lit edge.** Stacked inset shadows (`--ytn-lg-rim`, and a thinner `--ytn-lg-rim-soft` for small controls and cards): a specular line at the top left, a softer one at the bottom right, light spilling in from the top and a glow of the accent color at the bottom.
+4. **A moving highlight.** A soft light that follows the cursor across the masthead, the player capsule and the pill. `custom.js` writes the pointer position, once per frame, to the one glass surface under the cursor.
+
+**It degrades one step at a time.** The script loads a test copy of the displacement map first and only turns the lens on when that loads. If it cannot (no canvas, or the page refuses the image), the glass stays blurred, tinted and lit; only the bending is missing. Switch **Liquid glass** off and you get the frosted glass the theme always had. Switch **Lite mode** on and every blur, lens and highlight goes, replaced by dense fills.
+
+**What it costs.** A lens adds a displacement pass to the blur, and the browser re-runs both whenever the page behind the glass repaints. It is used on a handful of surfaces (the masthead, the player capsule, menus and popups, the pill), the maps are tiny (4 × 64, 128 × 128 and 96 × 96 px) and they are built once, at idle, and only if the switch is on. The highlight's pointer variables are registered as non-inherited, so a mouse move restyles one element and not everything inside it. If the glass makes scrolling heavier on your machine, turn **Liquid glass** off first; **Lite mode** removes the rest.
+
+**Tuning.** The fill and edge are tokens (see [Customization](#customization)). The lens itself, its strength and its rim width, is `LENS_MAPS` and `LENS_FILTERS` near the top of section 8 in `custom.js`: raise a filter's displacement (the third number) for a stronger bend, or a map's `bezel` for a wider rim.
 
 ---
 
@@ -132,11 +153,12 @@ Turn on **Lite mode** in the pill if scrolling stutters, the fans spin up, or th
 **What Lite mode switches off, and why**
 
 - **The aurora.** Two viewport-sized gradient layers that the GPU recomposites for as long as the tab is open. In Lite mode they are removed rather than paused, and a soft static glow takes their place.
-- **Every `backdrop-filter`, YouTube's own included.** A backdrop blur is redrawn whenever anything moves behind it. The glass surfaces get a denser fill instead, so text stays legible.
+- **Every `backdrop-filter`, YouTube's own included.** A backdrop blur is redrawn whenever anything moves behind it, and a lens adds a displacement on top of the blur. The glass surfaces get a denser fill instead, so text stays legible.
 - **Scroll-linked animation.** The masthead stays full size instead of condensing, and cards stop gliding in as they scroll into view, so scrolling triggers no per-frame layout.
-- **Pointer and page effects.** The cursor light, the page fade between views and the circular theme reveal are off, and Focus mode dims with opacity alone.
+- **Pointer and page effects.** The cursor light, the glass highlight, the page fade between views and the circular theme reveal are off, and Focus mode dims with opacity alone.
+- **Entrance staggers.** Menu rows and sidebar entries stop sliding in one after another.
 
-Colors, borders, glows and hover feedback all stay, because they cost almost nothing. While Lite mode is on, the *Ambient motion* row is greyed out; your saved choice is kept and comes back when you turn Lite mode off.
+Colors, borders, glows and hover feedback all stay, because they cost almost nothing. While Lite mode is on, the *Ambient motion* and *Liquid glass* rows are greyed out; your saved choices are kept and come back when you turn Lite mode off.
 
 **What the normal mode already does for performance**
 
@@ -144,10 +166,13 @@ Colors, borders, glows and hover feedback all stay, because they cost almost not
 - Every animation that runs forever animates `transform` or `opacity`, which the compositor handles without repainting. The only exceptions are the scroll-linked masthead condensing and the one-shot theme reveal.
 - No `will-change`, so no layers are held in GPU memory while nothing is moving.
 - No scroll listeners. The masthead condenses with a CSS scroll-driven animation, and the script only looks at the nodes YouTube actually changed.
+- The liquid glass lens is built lazily: nothing is drawn until the script is idle, nothing at all if **Liquid glass** is off, and four small filters serve every surface.
+- The cursor highlight writes to the single glass surface under the pointer, once per frame, through a variable registered as non-inherited, so a mouse move never restyles the surface's children. Looking up which surface is under the pointer is skipped while the pointer stays inside the same one.
 
 **Other tips for slow machines**
 
 - Make sure hardware acceleration is on: *Settings → System → Use graphics acceleration when available*.
+- Turn **Liquid glass** off first. It keeps the frosted glass and drops the lens and the cursor highlight.
 - Lower `--ytn-glass-blur` (see [Customization](#customization)) if you want to keep the glass but make it cheaper.
 - To start every new install in Lite mode, set `lite: true` in `DEFAULT_PREFS` at the top of `custom.js`.
 
@@ -229,9 +254,24 @@ The glass fills, hairlines, borders and glows are derived from these with `color
 | `--ytn-cap-pad-b` | `0px` | Extra glass under the icons (they already have about 10px of air) |
 | `--ytn-cap-radius` | `16px` | Corner radius of the capsule (20px in fullscreen) |
 
-### 5. Defaults and swatches (`custom.js`)
+### 5. Liquid glass (`:root`, section 1)
 
-- `DEFAULT_PREFS` at the top of the file sets which toggles are on before you change anything.
+| Token | Default | What it controls |
+| --- | --- | --- |
+| `--ytn-lg-blur` | `3px` | Blur behind the lens while Liquid glass is on. Higher is frostier, and it smears the bending away. With Liquid glass off, `--ytn-glass-blur` applies instead. |
+| `--ytn-lg-edge` | white at 46% | The bright specular line along the top left of a glass edge |
+| `--ytn-lg-edge-2` | white at 18% | The softer line along the bottom right |
+| `--ytn-lg-rim` | six inset shadows | The whole lit edge of the masthead, player capsule, menus and pill. Edit the list to change how the glass catches light. |
+| `--ytn-lg-rim-soft` | three inset shadows | The thinner version used on small controls, cards and tooltips |
+| `--ytn-lg-drop-s`, `--ytn-lg-drop`, `--ytn-lg-drop-l` | black shadows | Small, medium and large shadows under the glass: the pill button, bars and panels, menus |
+
+`--ytn-clear` (0 frosted, 1 liquid) and `--ytn-lit` (the cursor highlight, 0 or 1) are switched by the pill, Lite mode and reduced motion. To change them, edit the `html.ytn-on.ytn-liquid` rule below `:root` instead of setting them in `:root`. The `--ytn-bf-*` tokens are the backdrop recipes that name the lens filters; leave them alone unless you add a glass surface of your own.
+
+The lens itself, how strongly it bends and how wide its rim is, lives in `custom.js` (`LENS_MAPS` and `LENS_FILTERS`). See [Liquid glass](#liquid-glass).
+
+### 6. Defaults and swatches (`custom.js`)
+
+- `DEFAULT_PREFS` at the top of the file sets which toggles are on before you change anything. `liquid: false` starts every new install with the frosted glass instead of the lens.
 - `PRESETS` is the list of ten swatches in the color picker. Add, remove or rename them.
 
 ---
@@ -242,7 +282,7 @@ The glass fills, hairlines, borders and glows are derived from these with `color
 youtube-neon-obsidian/
 ├── manifest.json      Manifest V3: permissions, the pages it runs on, version
 ├── custom.css         All styling, in 14 numbered sections (tokens first)
-├── custom.js          Control pill, saved settings, theme color, Shorts tagging
+├── custom.js          Control pill, saved settings, theme color, liquid glass lens, cursor light, Shorts tagging
 ├── icons/             16, 32, 48 and 128 px extension icons
 ├── docs/screenshots/  Put your README screenshots here
 ├── README.md
@@ -257,7 +297,7 @@ youtube-neon-obsidian/
 
 **Compatibility**
 
-- Chrome, Edge, Brave and other Chromium browsers, version 120 or newer. The stylesheet uses CSS nesting, `:has()`, `color-mix()`, `@property`, scroll-driven animations, `linear()` easing, view transitions and `@layer`.
+- Chrome, Edge, Brave and other Chromium browsers, version 120 or newer. The stylesheet uses CSS nesting, `:has()`, `color-mix()`, `@property`, scroll-driven animations, `linear()` easing, view transitions and `@layer`. The liquid glass lens is an SVG filter used inside `backdrop-filter`, which is a Chromium feature.
 - Desktop `www.youtube.com` only. Embedded players, live chat, YouTube Music and YouTube Studio are left alone.
 - Not tested in Firefox or Safari.
 
@@ -265,7 +305,7 @@ youtube-neon-obsidian/
 
 - The only permission is `storage`, used to save your toggles and theme color on your own device.
 - The extension runs only on `https://www.youtube.com/*`.
-- It makes no network requests, loads no remote code, fonts or images, and collects nothing.
+- It makes no network requests, loads no remote code, fonts or images, and collects nothing. The lens's displacement maps are drawn locally on a canvas.
 
 ---
 
@@ -280,12 +320,27 @@ Reload the YouTube tab, check that the extension is switched on in the extension
 **It looks off after a YouTube update.**
 YouTube changes its page structure often, and the extension styles that structure. Switch **Neon UI** off in the pill to get stock YouTube back while it is fixed, and please [open an issue](../../issues) with a screenshot, the page address and your browser version.
 
+**The glass is frosted but nothing bends.**
+The lens needs **Liquid glass** on and **Lite mode** off. If both are right, reload the YouTube tab: the lens is built once per page, and if the browser would not load its displacement map the script leaves the frosted look in place until the next reload.
+
+**Menus and the sidebar do not animate.**
+The staggered entrances stop when **Ambient motion** is off or **Lite mode** is on, and every animation stops when your operating system asks for reduced motion.
+
 **Scrolling is slow or the laptop runs hot.**
-Turn on **Lite mode**, and see [Other tips for slow machines](#lite-mode-and-performance).
+Turn off **Liquid glass**, then turn on **Lite mode** if that is not enough, and see [Other tips for slow machines](#lite-mode-and-performance).
 
 ---
 
 ## Changelog
+
+**2.2.0**
+
+- New: **Liquid glass**, a sixth switch in the pill, on by default. The masthead, player capsule, menus and popups, tooltips, sidebar and the pill become one material: a clearer tint, a lens that bends what is behind the rim, a lit edge and a highlight that follows the cursor. The lens is an SVG displacement map used as a `backdrop-filter`, drawn once on a canvas by `custom.js`, with a faint color fringe on the pill. Off keeps the frosted glass; Lite mode forces it off.
+- New motion: the masthead drops in like a bead of liquid and settles. Menus and popups spring open and their rows follow one after another, sidebar entries slide in, the player capsule squashes away when the controls hide, hovered player buttons light a glass key, and the scrubber is a glass bead. In the pill, the switches are glass with a thumb that stretches while pressed, a bubble glides between rows under the pointer, the panel opens like a drop settling, and the button squashes when pressed.
+- Changed: the pill's idle dimming moved from the whole pill to its button, because an ancestor with `opacity` below 1 blinds a descendant's `backdrop-filter`.
+- Changed: the pill's staggered delays come from a `--ytn-n` variable that `custom.js` numbers, replacing a table of `:nth-child` rules, so a row added to `OPTIONS` is staggered automatically.
+- Changed: the glass fills, rims and shadows are shared tokens (`--ytn-clear`, `--ytn-lg-*`, `--ytn-bf-*`), so every surface follows the same recipe.
+- Kept cheap: the lens is built at idle and only when Liquid glass is on; the pointer highlight is a registered, non-inherited variable written to one surface per frame; the pill has `contain: layout style`. Lite mode turns off the lens, the highlight and the staggered entrances; `prefers-reduced-motion` turns off the new animations and the highlight, and keeps the still glass.
 
 **2.1.0**
 

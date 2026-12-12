@@ -1,8 +1,9 @@
 /* ==========================================================================
-   YouTube Neon Obsidian  ·  custom.css  (v2.1)
+   YouTube Neon Obsidian  ·  custom.css  (v2.2)
    --------------------------------------------------------------------------
    Sections
      1   Tokens (:root + @property)  ← tweak colours, radius, blur and easing here
+         + the Liquid glass material (edge light, backdrop recipes, lens switch)
      2   YouTube variable overrides  (--yt-spec-*, search box, paper menus)
      3   Base surfaces, scrollbar, selection + Global Aurora (All Sections)
      4   Floating Masthead (scroll-driven) + Search + Spotlight Focus Mode
@@ -53,6 +54,32 @@
   initial-value: 0;
 }
 
+@property --ytn-sheen {
+  syntax: "<number>";
+  inherits: true;       /* 0 → 1 while the pointer is over a glass surface; the capsule's ::before reads it too */
+  initial-value: 0;
+}
+
+@property --ytn-key {
+  syntax: "<number>";
+  inherits: false;      /* 0 → 1: the glass key that lights up behind a hovered player button */
+  initial-value: 0;
+}
+
+/* Where the pointer is on a glass surface (custom.js writes them, once per frame, on the one surface
+   under the cursor). Not inherited, so a pointer move restyles that element and not everything inside it. */
+@property --ytn-gx {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: -999px;
+}
+
+@property --ytn-gy {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: -999px;
+}
+
 :root {
   /* Palette — edit these first; the derived values below follow them.
      The accent colors, and the aurora's second hue, are replaced at runtime by
@@ -91,10 +118,84 @@
 
   /* 1 = the light that follows your cursor on cards is on. Set to 0 by "Ambient motion: off". */
   --ytn-ring:        1;
+
+  /* ── Liquid glass ────────────────────────────────────────────────────────────
+     Every glass surface is the same material, built from four things:
+       1. a tinted fill that is clearer when "Liquid glass" is on (--ytn-clear: 0 frosted, 1 liquid)
+       2. a backdrop recipe: lens (SVG refraction) + light blur + saturation  → --ytn-bf-*
+       3. light on the edge of the glass: the rim tokens below (inset shadows, so no pseudo-elements)
+       4. a highlight that follows the pointer (--ytn-lit, --ytn-sheen; custom.js writes --ytn-gx/--ytn-gy)
+     The lens filters themselves (#ytn-lens-*) are built by custom.js; see its section 8. */
+  --ytn-clear:       0;
+  --ytn-lit:         0;
+  --ytn-lg-edge:     color-mix(in srgb, #fff 46%, transparent);   /* specular edge, top left     */
+  --ytn-lg-edge-2:   color-mix(in srgb, #fff 18%, transparent);   /* softer edge, bottom right   */
+
+  --ytn-lg-rim:
+    inset 0 0 0 1px color-mix(in srgb, #fff 7%, transparent),
+    inset 1.5px 1.5px 0 -0.5px var(--ytn-lg-edge),
+    inset -1.5px -1.5px 0 -0.5px var(--ytn-lg-edge-2),
+    inset 0 14px 16px -14px color-mix(in srgb, #fff 26%, transparent),
+    inset 0 -14px 18px -14px color-mix(in srgb, var(--ytn-accent) 28%, transparent),
+    inset 0 0 22px color-mix(in srgb, #fff 4%, transparent);
+
+  /* The same light, thinner: for small controls and cards, which have no blur of their own. */
+  --ytn-lg-rim-soft:
+    inset 1px 1px 0 0 color-mix(in srgb, #fff 20%, transparent),
+    inset -1px -1px 0 0 color-mix(in srgb, #fff 7%, transparent),
+    inset 0 10px 12px -12px color-mix(in srgb, #fff 18%, transparent);
+
+  --ytn-lg-drop-s:   0 6px 18px rgba(0, 0, 0, 0.4);
+  --ytn-lg-drop:     0 12px 32px rgba(0, 0, 0, 0.58);
+  --ytn-lg-drop-l:   0 16px 36px rgba(0, 0, 0, 0.66);
+
+  /* Backdrop recipes. Frosted by default: the blur the stylesheet always had. */
+  --ytn-lg-tone:     blur(var(--ytn-glass-blur)) saturate(150%);
+  --ytn-bf-flat:     var(--ytn-lg-tone);   /* surfaces with no lens: tooltips, the drawer      */
+  --ytn-bf-bar:      var(--ytn-lg-tone);   /* long, thin bars: the masthead, the player capsule */
+  --ytn-bf-box:      var(--ytn-lg-tone);   /* menus, popups, the search dropdown               */
+  --ytn-bf-pill:     var(--ytn-lg-tone);   /* the control pill's panel (prismatic edge)        */
+  --ytn-bf-orb:      var(--ytn-lg-tone);   /* the control pill's button (prismatic edge)       */
 }
 
 html.ytn-calm {
   --ytn-ring: 0;
+}
+
+/* "Liquid glass" on: clearer fills and a lighter blur, so the lens at the edges stays visible. */
+html.ytn-on.ytn-liquid {
+  --ytn-clear:   1;
+  --ytn-lg-blur: 3px;            /* the blur is applied after the lens, so a heavy one would smear the bending away */
+  --ytn-lg-tone: blur(var(--ytn-lg-blur)) saturate(180%) brightness(1.08);
+  --ytn-bf-flat: blur(calc(var(--ytn-glass-blur) * 0.8)) saturate(170%) brightness(1.05);
+  --ytn-bf-bar:  var(--ytn-lg-tone);
+  --ytn-bf-box:  var(--ytn-lg-tone);
+  --ytn-bf-pill: var(--ytn-lg-tone);
+  --ytn-bf-orb:  var(--ytn-lg-tone);
+}
+
+html.ytn-on.ytn-liquid:not(.ytn-calm) {
+  --ytn-lit: 1;
+}
+
+/* custom.js adds .ytn-lens once the four displacement maps are built and the page has accepted them
+   (a strict image policy would refuse them). Until then, and whenever it is off, the recipes above
+   stand on their own: the blur and edge light are already liquid, only the bending is missing. */
+html.ytn-on.ytn-lens {
+  --ytn-bf-bar:  url(#ytn-lens-bar) var(--ytn-lg-tone);
+  --ytn-bf-box:  url(#ytn-lens-box) var(--ytn-lg-tone);
+  --ytn-bf-pill: url(#ytn-lens-box-prism) var(--ytn-lg-tone);
+  --ytn-bf-orb:  url(#ytn-lens-orb-prism) var(--ytn-lg-tone);
+}
+
+/* Where the pointer highlight is drawn. A token on :root would freeze --ytn-gx before an element could set
+   it, so the gradient is declared on the surfaces themselves and read back as var(--ytn-lg-sheen). */
+html.ytn-on :is(ytd-masthead, .html5-video-player .ytp-chrome-bottom, #ytn-root .ytn-panel, #ytn-root .ytn-fab) {
+  --ytn-lg-sheen: radial-gradient(
+    260px circle at var(--ytn-gx) var(--ytn-gy),
+    color-mix(in srgb, #fff calc(15% * var(--ytn-sheen)), transparent),
+    transparent 70%
+  );
 }
 
 
@@ -354,11 +455,12 @@ html.ytn-on {
 
     animation:
       ytn-condense linear both,
-      ytn-masthead-in 0.8s var(--ytn-out) 0.05s backwards;
+      ytn-masthead-in 1s var(--ytn-out) 0.05s backwards;
     animation-timeline: scroll(root block), auto;
     animation-range: 0px var(--ytn-condense-range), normal;
 
     pointer-events: auto !important;
+    transform-origin: 50% 0;       /* the intro squash (section 12) grows down from the top edge */
     position: fixed !important;
     top: calc(12px - 4px * var(--ytn-scroll-p)) !important;
     left: 0 !important;
@@ -370,32 +472,37 @@ html.ytn-on {
     box-sizing: border-box !important;
     padding-inline: calc(12px - 4px * var(--ytn-scroll-p)) !important;
     border-radius: 999px !important;
-    background: color-mix(
-      in srgb,
-      var(--ytn-bg) calc(78% + 12% * var(--ytn-scroll-p)),
-      transparent
-    ) !important;
-    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
+    background:
+      var(--ytn-lg-sheen),
+      color-mix(
+        in srgb,
+        var(--ytn-bg) calc(78% - 16% * var(--ytn-clear) + 12% * var(--ytn-scroll-p)),
+        transparent
+      ) !important;
+    backdrop-filter: var(--ytn-bf-bar) !important;
     border: 1px solid color-mix(
       in srgb,
       var(--ytn-accent) calc(20% + 14% * var(--ytn-scroll-p)),
-      transparent
+      color-mix(in srgb, #fff 10%, transparent)
     ) !important;
     box-shadow:
-      0 12px 32px rgba(0, 0, 0, 0.72),
+      var(--ytn-lg-rim),
+      var(--ytn-lg-drop),
       0 0 calc(16px + 8px * var(--ytn-scroll-p)) color-mix(in srgb, var(--ytn-accent) 16%, transparent) !important;
 
-    /* Only the two switches are transitioned. Everything else follows them, so
+    /* Only the switches are transitioned. Everything else follows them, so
        nothing here has to be re-eased while you scroll. */
     transition:
       --ytn-hover-k 0.38s var(--ytn-out),
       --ytn-focus-k 0.38s var(--ytn-out),
+      --ytn-sheen 0.5s var(--ytn-out),
       translate 0.4s var(--ytn-out) !important;
   }
 
-  /* Pointer or keyboard focus inside the bar opens it fully. */
+  /* Pointer or keyboard focus inside the bar opens it fully, and the glass catches the light. */
   & ytd-masthead:is(:hover, :focus-within) {
     --ytn-hover-k: 0;
+    --ytn-sheen: var(--ytn-lit);
   }
 
   & ytd-masthead:has(#center:focus-within) {
@@ -483,15 +590,28 @@ html.ytn-on {
     align-items: center !important;
     border: 1px solid var(--ytn-border) !important;
     border-radius: 999px !important;
-    background: color-mix(in srgb, var(--ytn-surface) 82%, transparent) !important;
+    /* A recessed glass field: darker than the bar around it, lit from underneath. */
+    background: color-mix(in srgb, var(--ytn-bg) calc(52% + 14% * (1 - var(--ytn-clear))), transparent) !important;
+    box-shadow:
+      inset 0 2px 7px rgba(0, 0, 0, 0.5),
+      inset 0 -1px 0 color-mix(in srgb, #fff 11%, transparent),
+      0 1px 0 color-mix(in srgb, #fff 7%, transparent) !important;
     box-sizing: border-box !important;
     overflow: visible !important;
-    transition: border-color var(--ytn-ease), box-shadow var(--ytn-ease), background-color var(--ytn-ease);
+    transition:
+      border-color var(--ytn-ease),
+      box-shadow var(--ytn-ease),
+      background-color var(--ytn-ease),
+      scale 0.55s var(--ytn-spring);
 
     &:focus-within {
+      scale: 1.012;
       border-color: var(--ytn-accent) !important;
-      background: color-mix(in srgb, var(--ytn-surface-hi) 92%, transparent) !important;
-      box-shadow: var(--ytn-glow-input), 0 0 28px color-mix(in srgb, var(--ytn-accent) 18%, transparent) !important;
+      background: color-mix(in srgb, var(--ytn-surface-hi) 78%, transparent) !important;
+      box-shadow:
+        inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent),
+        var(--ytn-glow-input),
+        0 0 28px color-mix(in srgb, var(--ytn-accent) 18%, transparent) !important;
     }
   }
 
@@ -583,14 +703,21 @@ html.ytn-on {
     background: var(--ytn-layer) !important;
     border: 0 !important;
     /* An inset line instead of border-left: it takes no width, so the icon stays dead centre. */
-    box-shadow: inset 1px 0 0 var(--ytn-border) !important;
+    box-shadow:
+      inset 1px 0 0 var(--ytn-border),
+      inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent) !important;
     /* 999px is clamped to half the height, which is exactly the inner curve of the pill's border. */
     border-radius: 0 999px 999px 0 !important;
     cursor: pointer;
-    transition: background-color var(--ytn-ease);
+    transition: background-color var(--ytn-ease), filter var(--ytn-ease);
 
     &:hover {
       background: var(--ytn-layer-hi) !important;
+      filter: brightness(1.18);
+    }
+
+    &:active {
+      filter: brightness(0.9);
     }
 
     &:focus-visible {
@@ -635,12 +762,10 @@ html.ytn-on {
     margin-top: 10px !important;
     padding: 6px !important;
     border-radius: var(--ytn-radius) !important;
-    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
-    background: color-mix(in srgb, var(--ytn-surface) 68%, transparent) !important;
-    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
-    box-shadow:
-      0 16px 36px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 6%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, color-mix(in srgb, #fff 10%, transparent)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) calc(68% - 12% * var(--ytn-clear)), transparent) !important;
+    backdrop-filter: var(--ytn-bf-box) !important;
+    box-shadow: var(--ytn-lg-rim), var(--ytn-lg-drop-l) !important;
     overflow: hidden !important;
     box-sizing: border-box !important;
   }
@@ -748,11 +873,21 @@ html.ytn-on {
     background: var(--ytn-layer) !important;
     border: 1px solid var(--ytn-border) !important;
     border-radius: 50% !important;
+    box-shadow: var(--ytn-lg-rim-soft) !important;
     overflow: hidden !important;
-    transition: background-color var(--ytn-ease), border-color var(--ytn-ease);
+    transition:
+      background-color var(--ytn-ease),
+      border-color var(--ytn-ease),
+      scale 0.5s var(--ytn-spring);
 
     &:hover {
       background: var(--ytn-layer-hi) !important;
+      scale: 1.06;
+    }
+
+    &:active {
+      scale: 0.94;
+      transition-duration: 0.08s;
     }
 
     /* The inner button's own focus ring is stripped below, so the ring moves to the circle. */
@@ -828,11 +963,9 @@ html.ytn-on {
     height: calc(100vh - 96px) !important;
     max-height: calc(100vh - 96px) !important;
     border-radius: var(--ytn-radius) !important;
-    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
-    background: color-mix(in srgb, var(--ytn-surface) 62%, transparent) !important;
-    box-shadow:
-      0 12px 32px rgba(0, 0, 0, 0.55),
-      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 6%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, color-mix(in srgb, #fff 9%, transparent)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) calc(62% - 10% * var(--ytn-clear)), transparent) !important;
+    box-shadow: var(--ytn-lg-rim), var(--ytn-lg-drop) !important;
     overflow: hidden !important;
   }
 
@@ -884,9 +1017,13 @@ html.ytn-on {
 
   /* Overlay drawer ලෙස open වන විටත් glass look එක ලබා දීම */
   & tp-yt-app-drawer#guide:not([persistent]) #contentContainer {
-    background: color-mix(in srgb, var(--ytn-surface) 76%, transparent) !important;
-    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
-    border-right: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) calc(76% - 12% * var(--ytn-clear)), transparent) !important;
+    backdrop-filter: var(--ytn-bf-flat) !important;
+    border-right: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, color-mix(in srgb, #fff 9%, transparent)) !important;
+    box-shadow:
+      inset -1.5px 0 0 -0.5px var(--ytn-lg-edge-2),
+      inset 0 14px 16px -14px color-mix(in srgb, #fff 14%, transparent),
+      10px 0 36px rgba(0, 0, 0, 0.5) !important;
   }
 
   /* Mini sidebar (හකුළුවා ඇති විට) floating translucent glass card එකක් කිරීම */
@@ -896,9 +1033,9 @@ html.ytn-on {
     width: 64px !important;
     height: calc(100vh - 96px) !important;
     border-radius: var(--ytn-radius) !important;
-    border: 1px solid color-mix(in srgb, var(--ytn-accent) 16%, var(--ytn-border)) !important;
-    background: color-mix(in srgb, var(--ytn-surface) 62%, transparent) !important;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 16%, color-mix(in srgb, #fff 9%, transparent)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) calc(62% - 10% * var(--ytn-clear)), transparent) !important;
+    box-shadow: var(--ytn-lg-rim), var(--ytn-lg-drop) !important;
     overflow: hidden !important;
   }
 
@@ -918,6 +1055,7 @@ html.ytn-on {
   & ytd-guide-entry-renderer:not([active]) :is(tp-yt-paper-item, a#endpoint):hover {
     transform: translateX(4px) !important;
     background: color-mix(in srgb, var(--ytn-accent) 10%, var(--ytn-layer)) !important;
+    box-shadow: var(--ytn-lg-rim-soft) !important;
   }
 
   & ytd-mini-guide-entry-renderer :is(a#endpoint, .guide-entry-wrapper) {
@@ -937,7 +1075,8 @@ html.ytn-on {
     background: color-mix(in srgb, var(--ytn-accent) 12%, transparent) !important;
     box-shadow:
       inset 3px 0 0 var(--ytn-accent),
-      inset 12px 0 18px -10px color-mix(in srgb, var(--ytn-accent) 30%, transparent) !important;
+      inset 12px 0 18px -10px color-mix(in srgb, var(--ytn-accent) 30%, transparent),
+      inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent) !important;
 
     /* The pulse is a brighter copy of the glow that fades in and out on top.
        Opacity runs on the GPU; animating box-shadow repainted the entry every frame. */
@@ -960,6 +1099,21 @@ html.ytn-on {
     .guide-entry-wrapper
   )::after {
     animation: ytn-sidebar-pulse 3.2s ease-in-out infinite;
+  }
+
+  /* The entries slide in one after another whenever the sidebar is drawn: on load, and when it opens.
+     Only the first nine are staggered; the rest arrive with the ninth. */
+  &:not(.ytn-calm) :is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer) {
+    animation: ytn-guide-in 0.5s var(--ytn-out) calc(0.1s + var(--ytn-i, 8) * 0.03s) backwards;
+
+    &:nth-child(1) { --ytn-i: 0; }
+    &:nth-child(2) { --ytn-i: 1; }
+    &:nth-child(3) { --ytn-i: 2; }
+    &:nth-child(4) { --ytn-i: 3; }
+    &:nth-child(5) { --ytn-i: 4; }
+    &:nth-child(6) { --ytn-i: 5; }
+    &:nth-child(7) { --ytn-i: 6; }
+    &:nth-child(8) { --ytn-i: 7; }
   }
 
   /* Category chips bar සම්පූර්ණයෙන්ම ඉවත් කිරීම */
@@ -1022,6 +1176,7 @@ html.ytn-on {
     /* No backdrop-filter here. Blurring a smooth aurora changes nothing you can
        see, and a blur per card was the most expensive thing on the page. */
     background-color: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent);
     transition:
       transform var(--ytn-ease),
       border-color var(--ytn-ease),
@@ -1077,7 +1232,7 @@ html.ytn-on {
       transform: translateY(var(--ytn-lift));
       border-color: color-mix(in srgb, var(--ytn-accent) 55%, transparent);
       background-color: color-mix(in srgb, var(--ytn-surface-hi) 86%, transparent) !important;
-      box-shadow: var(--ytn-glow-card);
+      box-shadow: var(--ytn-lg-rim-soft), var(--ytn-glow-card);
 
       &::before {
         opacity: var(--ytn-ring);
@@ -1223,9 +1378,23 @@ html.ytn-on {
   & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom {
     bottom: var(--ytn-cap-lift) !important;
     background: transparent !important;
+    transform-origin: 50% 100%;
+    /* The highlight is drawn on the ::before below, whose box starts --ytn-cap-pad-x to the left of this one
+       and (4px + --ytn-cap-pad-t) above it, so the pointer position is shifted by the same amount. */
+    --ytn-lg-sheen: radial-gradient(
+      260px circle at calc(var(--ytn-gx) + var(--ytn-cap-pad-x)) calc(var(--ytn-gy) + 4px + var(--ytn-cap-pad-t)),
+      color-mix(in srgb, #fff calc(15% * var(--ytn-sheen)), transparent),
+      transparent 70%
+    );
     transition:
       opacity 0.28s ease,
-      translate 0.34s var(--ytn-out) !important;
+      translate 0.5s var(--ytn-spring),
+      scale 0.5s var(--ytn-spring),
+      --ytn-sheen 0.5s var(--ytn-out) !important;
+
+    &:hover {
+      --ytn-sheen: var(--ytn-lit);
+    }
   }
 
   /* Symmetrical padding. The capsule reaches --ytn-cap-pad-x past the controls on both sides, and
@@ -1242,18 +1411,20 @@ html.ytn-on {
     z-index: -1;
     pointer-events: none;
     border-radius: var(--ytn-cap-radius);
-    background: color-mix(in srgb, var(--ytn-bg) 74%, transparent);
-    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%);
-    border: 1px solid color-mix(in srgb, var(--ytn-accent) 22%, var(--ytn-border));
-    box-shadow:
-      0 10px 28px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 8%, transparent);
+    background:
+      var(--ytn-lg-sheen),
+      color-mix(in srgb, var(--ytn-bg) calc(74% - 12% * var(--ytn-clear)), transparent);
+    backdrop-filter: var(--ytn-bf-bar);
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 22%, color-mix(in srgb, #fff 10%, transparent));
+    box-shadow: var(--ytn-lg-rim), var(--ytn-lg-drop);
     transition: border-color var(--ytn-ease), box-shadow var(--ytn-ease);
   }
 
-  /* translate, not transform: YouTube is free to use transform on this element. */
+  /* translate and scale, not transform: YouTube is free to use transform on this element. The capsule
+     squashes down and slips away when the controls hide, and springs back when they return. */
   & .html5-video-player:not(.ytp-small-mode).ytp-autohide .ytp-chrome-bottom {
-    translate: 0 10px;
+    translate: 0 12px;
+    scale: 0.985 0.82;
   }
 
   /* One midline. The four groups are flex rows centred on the same axis, which makes YouTube's float
@@ -1302,9 +1473,10 @@ html.ytn-on {
     transition: filter var(--ytn-ease);
   }
 
-  /* The play button never gets a box of its own. */
+  /* The play button never gets a box of its own. (background-color only: the glass key below is a
+     background-image, and it is the one thing that is allowed to show behind a hovered button.) */
   & .html5-video-player:not(.ytp-small-mode) .ytp-chrome-bottom .ytp-play-button {
-    background: none !important;
+    background-color: transparent !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
     border-color: transparent !important;
@@ -1334,12 +1506,22 @@ html.ytn-on {
   /* Player Control Buttons: Neon Glow + Click Squish. The glow is on the icon, not on the button's
      box, so it follows the shape of the glyph and never outlines a rectangle. */
   & .ytp-chrome-controls .ytp-button {
+    /* A small glass key under the icon: a disc with a bright rim that fades in on hover. It is a gradient
+       centred on the button, so it stays a circle however tall or wide YouTube makes the button. */
+    background-image: radial-gradient(
+      circle at 50% 50%,
+      color-mix(in srgb, #fff calc(13% * var(--ytn-key)), transparent) 0 16.5px,
+      color-mix(in srgb, #fff calc(34% * var(--ytn-key)), transparent) 17px,
+      transparent 18px
+    );
     transition:
       transform 0.28s var(--ytn-spring),
       filter var(--ytn-ease),
-      opacity var(--ytn-ease) !important;
+      opacity var(--ytn-ease),
+      --ytn-key 0.3s var(--ytn-out) !important;
 
     &:hover {
+      --ytn-key: 1;
       transform: scale(1.12) !important;
     }
 
@@ -1348,6 +1530,7 @@ html.ytn-on {
     }
 
     &:active {
+      --ytn-key: 1.6;
       transform: scale(0.92) !important;
       transition-duration: 0.08s !important;
     }
@@ -1395,9 +1578,16 @@ html.ytn-on {
     background: color-mix(in srgb, var(--ytn-accent) 22%, rgba(255, 255, 255, 0.2)) !important;
   }
 
+  /* The scrubber is a small glass bead: a glint at the top left, a dark edge underneath. */
   & .ytp-scrubber-button {
-    background: linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent-hot)) !important;
-    box-shadow: 0 0 10px var(--ytn-accent), 0 0 2px var(--ytn-accent-hot);
+    background:
+      radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.95) 0 13%, rgba(255, 255, 255, 0) 46%),
+      linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent-hot)) !important;
+    box-shadow:
+      inset 0 -2px 3px rgba(0, 0, 0, 0.28),
+      inset 0 1px 1px rgba(255, 255, 255, 0.7),
+      0 0 10px var(--ytn-accent),
+      0 0 2px var(--ytn-accent-hot);
     transition: transform 0.22s var(--ytn-spring), box-shadow var(--ytn-ease) !important;
   }
 
@@ -1428,11 +1618,11 @@ html.ytn-on {
      the timestamp with absolute positioning, and clipping the box can cut them off. */
   & .ytp-tooltip {
     border-radius: 12px !important;
-    background-color: color-mix(in srgb, var(--ytn-surface) 78%, transparent) !important;
-    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
-    outline: 1px solid color-mix(in srgb, var(--ytn-accent) 30%, var(--ytn-border));
+    background-color: color-mix(in srgb, var(--ytn-surface) calc(78% - 12% * var(--ytn-clear)), transparent) !important;
+    backdrop-filter: var(--ytn-bf-flat) !important;
+    outline: 1px solid color-mix(in srgb, var(--ytn-accent) 30%, color-mix(in srgb, #fff 10%, transparent));
     outline-offset: -1px;
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65) !important;
+    box-shadow: var(--ytn-lg-rim-soft), var(--ytn-lg-drop) !important;
   }
 
   /* The thumbnail keeps everything YouTube gives it, and only gets rounded corners that sit inside the frame. */
@@ -1451,13 +1641,11 @@ html.ytn-on {
 
   /* Player Settings Popup Menu */
   & .ytp-popup {
-    background: color-mix(in srgb, var(--ytn-surface) 78%, transparent) !important;
-    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
-    border: 1px solid color-mix(in srgb, var(--ytn-accent) 22%, var(--ytn-border)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) calc(78% - 14% * var(--ytn-clear)), transparent) !important;
+    backdrop-filter: var(--ytn-bf-box) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 22%, color-mix(in srgb, #fff 10%, transparent)) !important;
     border-radius: var(--ytn-radius) !important;
-    box-shadow:
-      0 16px 36px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 6%, transparent) !important;
+    box-shadow: var(--ytn-lg-rim), var(--ytn-lg-drop-l) !important;
   }
 
   & .ytp-panel-menu .ytp-menuitem {
@@ -1471,7 +1659,7 @@ html.ytn-on {
     &:hover {
       transform: translateX(3px) !important;
       background: color-mix(in srgb, var(--ytn-accent) 14%, var(--ytn-layer)) !important;
-      box-shadow: inset 3px 0 0 var(--ytn-accent) !important;
+      box-shadow: inset 3px 0 0 var(--ytn-accent), var(--ytn-lg-rim-soft) !important;
     }
 
     &[aria-checked="true"] .ytp-menuitem-label {
@@ -1569,10 +1757,15 @@ html.ytn-on {
     padding-inline: 16px !important;
     border-radius: 999px !important;
     border: 1px solid color-mix(in srgb, var(--ytn-accent-hot) 60%, transparent) !important;
-    background: linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent)) !important;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 52%),
+      linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent)) !important;
     color: var(--ytn-bg) !important;
     font-weight: 700 !important;
-    box-shadow: 0 4px 18px color-mix(in srgb, var(--ytn-accent) 34%, transparent) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      inset 0 -2px 4px color-mix(in srgb, var(--ytn-accent-2) 55%, transparent),
+      0 4px 18px color-mix(in srgb, var(--ytn-accent) 34%, transparent) !important;
     transition:
       transform 0.32s var(--ytn-spring),
       box-shadow var(--ytn-ease),
@@ -1597,6 +1790,8 @@ html.ytn-on {
     &:hover {
       transform: translateY(-2px) scale(1.02) !important;
       box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.7),
+        inset 0 -2px 4px color-mix(in srgb, var(--ytn-accent-2) 55%, transparent),
         0 6px 24px color-mix(in srgb, var(--ytn-accent) 55%, transparent),
         0 0 12px var(--ytn-accent-hot) !important;
 
@@ -1634,6 +1829,7 @@ html.ytn-on {
     border-radius: 999px !important;
     border: 1px solid color-mix(in srgb, var(--ytn-accent) 24%, var(--ytn-border)) !important;
     background: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
+    box-shadow: var(--ytn-lg-rim-soft) !important;
     color: var(--ytn-text) !important;
     transition:
       transform 0.32s var(--ytn-spring),
@@ -1666,7 +1862,7 @@ html.ytn-on {
       transform: translateY(-2px) !important;
       border-color: var(--ytn-accent) !important;
       background: color-mix(in srgb, var(--ytn-surface-hi) 86%, transparent) !important;
-      box-shadow: 0 6px 18px color-mix(in srgb, var(--ytn-accent) 24%, transparent) !important;
+      box-shadow: var(--ytn-lg-rim-soft), 0 6px 18px color-mix(in srgb, var(--ytn-accent) 24%, transparent) !important;
 
       & :is(yt-icon, svg) {
         color: var(--ytn-accent) !important;
@@ -1690,7 +1886,7 @@ html.ytn-on {
     border-radius: 999px !important;
     border: 1px solid color-mix(in srgb, var(--ytn-accent) 22%, var(--ytn-border)) !important;
     background: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4) !important;
+    box-shadow: var(--ytn-lg-rim-soft), 0 6px 20px rgba(0, 0, 0, 0.4) !important;
     overflow: hidden !important;
     transition: border-color var(--ytn-ease), box-shadow var(--ytn-ease) !important;
 
@@ -1779,7 +1975,7 @@ html.ytn-on {
     border-radius: 999px !important;
     border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
     background: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
+    box-shadow: var(--ytn-lg-rim-soft), 0 6px 20px rgba(0, 0, 0, 0.35) !important;
     transition:
       transform 0.32s var(--ytn-spring),
       border-color var(--ytn-ease),
@@ -1797,7 +1993,7 @@ html.ytn-on {
       transform: translateY(-2px) !important;
       border-color: color-mix(in srgb, var(--ytn-accent) 55%, transparent) !important;
       background: color-mix(in srgb, var(--ytn-surface-hi) 86%, transparent) !important;
-      box-shadow: 0 6px 18px color-mix(in srgb, var(--ytn-accent) 22%, transparent) !important;
+      box-shadow: var(--ytn-lg-rim-soft), 0 6px 18px color-mix(in srgb, var(--ytn-accent) 22%, transparent) !important;
 
       & :is(yt-icon, svg) {
         color: var(--ytn-accent) !important;
@@ -1829,6 +2025,7 @@ html.ytn-on {
     border: 1px solid var(--ytn-border);
     border-radius: var(--ytn-radius);
     background: color-mix(in srgb, var(--ytn-surface) 74%, transparent) !important;
+    box-shadow: var(--ytn-lg-rim-soft);
     transition: border-color var(--ytn-ease), background-color var(--ytn-ease);
 
     &:hover {
@@ -1871,6 +2068,7 @@ html.ytn-on {
     border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
     border-radius: var(--ytn-radius) !important;
     background: color-mix(in srgb, var(--ytn-surface) 68%, transparent) !important;
+    box-shadow: var(--ytn-lg-rim-soft) !important;
     overflow: hidden !important;
   }
 
@@ -1911,13 +2109,14 @@ html.ytn-on {
     ytd-popup-container tp-yt-iron-dropdown :is(yt-sheet-view-model, yt-contextual-sheet-layout)
   ) {
     border-radius: var(--ytn-radius) !important;
-    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, var(--ytn-border)) !important;
-    background: color-mix(in srgb, var(--ytn-surface) 68%, transparent) !important;
-    backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%) !important;
-    box-shadow:
-      0 16px 36px rgba(0, 0, 0, 0.65),
-      inset 0 1px 0 color-mix(in srgb, var(--ytn-text) 6%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--ytn-accent) 18%, color-mix(in srgb, #fff 10%, transparent)) !important;
+    background: color-mix(in srgb, var(--ytn-surface) calc(68% - 12% * var(--ytn-clear)), transparent) !important;
+    backdrop-filter: var(--ytn-bf-box) !important;
+    box-shadow: var(--ytn-lg-rim), var(--ytn-lg-drop-l) !important;
     overflow: hidden !important;
+    /* Opens with a soft spring: it drops in a few pixels, grows a little past full size and settles. */
+    transform-origin: 50% 0;
+    animation: ytn-pop 0.55s var(--ytn-spring) backwards;
   }
 
   /* Dropdown ඇතුළත ඇති default solid background layers transparent කිරීම */
@@ -1971,6 +2170,25 @@ html.ytn-on {
 
   & :is(ytd-menu-navigation-item-renderer, ytd-compact-link-renderer) > a#endpoint tp-yt-paper-item {
     background: transparent !important;
+  }
+
+  /* The rows follow the menu one after another (the menu itself springs open, ytn-pop above). */
+  &:not(.ytn-calm) :is(ytd-menu-popup-renderer, ytd-multi-page-menu-renderer) :is(
+    ytd-menu-service-item-renderer,
+    ytd-menu-navigation-item-renderer,
+    ytd-compact-link-renderer,
+    ytd-toggle-theme-compact-link-renderer
+  ) {
+    animation: ytn-item-in 0.42s var(--ytn-out) calc(0.06s + var(--ytn-i, 8) * 0.03s) backwards;
+
+    &:nth-child(1) { --ytn-i: 0; }
+    &:nth-child(2) { --ytn-i: 1; }
+    &:nth-child(3) { --ytn-i: 2; }
+    &:nth-child(4) { --ytn-i: 3; }
+    &:nth-child(5) { --ytn-i: 4; }
+    &:nth-child(6) { --ytn-i: 5; }
+    &:nth-child(7) { --ytn-i: 6; }
+    &:nth-child(8) { --ytn-i: 7; }
   }
 
   /* Notifications dropdown list items */
@@ -2101,13 +2319,11 @@ html.ytn-focus {
   letter-spacing: 0.01em;
   color: var(--ytn-text);
   -webkit-font-smoothing: antialiased;
-  opacity: 0.55;
-  transition: opacity var(--ytn-ease);
+  /* The pill is a handful of nodes, so style and layout work stays inside it. The idle fade is on the
+     button, not here: an ancestor with opacity below 1 is a "backdrop root" and would hide the page
+     from the glass inside it. */
+  contain: layout style;
   pointer-events: none;
-
-  &:is(:hover, :focus-within, [data-open="true"]) {
-    opacity: 1;
-  }
 
   &[data-fs="true"] {
     display: none;
@@ -2119,6 +2335,7 @@ html.ytn-focus {
 }
 
 #ytn-root .ytn-panel {
+  position: relative;       /* the hover bubble is placed against it */
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -2129,19 +2346,28 @@ html.ytn-focus {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--ytn-hairline);
+  border: 1px solid color-mix(in srgb, var(--ytn-accent) 20%, color-mix(in srgb, #fff 10%, transparent));
   border-radius: 22px;
-  background: var(--ytn-glass);
-  backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  /* A control panel has to stay legible over a bright page, so it is the densest of the glass surfaces. */
+  background:
+    var(--ytn-lg-sheen),
+    color-mix(in srgb, var(--ytn-bg) calc(80% - 8% * var(--ytn-clear)), transparent);
+  backdrop-filter: var(--ytn-bf-pill);
+  box-shadow: var(--ytn-lg-rim), var(--ytn-lg-drop);
   transform-origin: 100% 100%;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(10px) scale(0.94);
+  /* Closed, the panel is squashed flat and low; opening springs it past full height and back, like a drop settling. */
+  transform: translateY(14px) scale(0.86, 0.7);
   transition:
     opacity 0.22s var(--ytn-out),
-    transform 0.5s var(--ytn-spring),
+    transform 0.6s var(--ytn-spring),
+    --ytn-sheen 0.5s var(--ytn-out),
     visibility 0s linear 0.3s;
+
+  &:hover {
+    --ytn-sheen: var(--ytn-lit);
+  }
 }
 
 #ytn-root[data-open="true"] .ytn-panel {
@@ -2151,10 +2377,13 @@ html.ytn-focus {
   transition-delay: 0s;
 }
 
-/* Animation 7A: Staggered Cascade Pop-In. The toggles and the "Theme color" row share one look. */
+/* Animation 7A: Staggered Cascade Pop-In. The toggles and the "Theme color" row share one look:
+   the label on the left, its control (a glass switch, or the colour dot and chevron) on the right. */
 #ytn-root :is(.ytn-opt, .ytn-theme-toggle) {
   all: unset;
   pointer-events: auto;
+  position: relative;       /* paints above the hover bubble */
+  z-index: 1;
   box-sizing: border-box;
   display: flex;
   flex: none;
@@ -2162,20 +2391,18 @@ html.ytn-focus {
   gap: 10px;
   width: 100%;
   height: 36px;
-  padding: 0 16px 0 14px;
+  padding: 0 12px 0 16px;
   border-radius: 999px;
   color: var(--ytn-text-muted);
   cursor: pointer;
   opacity: 0;
   transform: translateY(10px) scale(0.94);
   transition:
-    background-color var(--ytn-ease),
     color var(--ytn-ease),
     opacity 0.28s var(--ytn-out),
     transform 0.5s var(--ytn-spring);
 
   &:hover {
-    background: var(--ytn-layer);
     color: var(--ytn-text);
   }
 
@@ -2183,6 +2410,11 @@ html.ytn-focus {
   &[aria-expanded="true"] {
     color: var(--ytn-text);
   }
+}
+
+#ytn-root .ytn-opt-label {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 #ytn-root .ytn-sep {
@@ -2194,12 +2426,17 @@ html.ytn-focus {
   transition: opacity 0.28s var(--ytn-out);
 }
 
-/* Each row waits its turn, bottom row first, because the panel opens upward.
-   The delay applies to opacity and transform only, never to the hover colours. */
+/* Each row waits its turn, bottom row first, because the panel opens upward. custom.js numbers the rows
+   from the bottom (--ytn-n = 0 for the lowest), so adding a row needs no change here. The delay applies to
+   opacity and transform only, never to the hover colour. */
+#ytn-root .ytn-panel > * {
+  --ytn-d: calc(0.03s + var(--ytn-n, 0) * 0.04s);
+}
+
 #ytn-root[data-open="true"] :is(.ytn-opt, .ytn-theme-toggle) {
   opacity: 1;
   transform: none;
-  transition-delay: 0s, 0s, var(--ytn-d, 0s), var(--ytn-d, 0s);
+  transition-delay: 0s, var(--ytn-d, 0s), var(--ytn-d, 0s);
 }
 
 #ytn-root[data-open="true"] .ytn-sep {
@@ -2207,32 +2444,93 @@ html.ytn-focus {
   transition-delay: var(--ytn-d, 0s);
 }
 
-/* Five toggles, a separator, then the "Theme color" row. */
-#ytn-root .ytn-panel > :nth-child(1) { --ytn-d: 0.24s; }
-#ytn-root .ytn-panel > :nth-child(2) { --ytn-d: 0.20s; }
-#ytn-root .ytn-panel > :nth-child(3) { --ytn-d: 0.16s; }
-#ytn-root .ytn-panel > :nth-child(4) { --ytn-d: 0.12s; }
-#ytn-root .ytn-panel > :nth-child(5) { --ytn-d: 0.08s; }
-#ytn-root .ytn-panel > :nth-child(6) { --ytn-d: 0.06s; }
-#ytn-root .ytn-panel > :nth-child(7) { --ytn-d: 0.04s; }
-
 #ytn-root :is(.ytn-opt, .ytn-theme-toggle):active {
   transform: scale(0.97);
   transition-duration: 0.08s;
 }
 
+/* The glass that follows the pointer from row to row. custom.js writes --ytn-by / --ytn-bh (the hovered
+   row's top and height) and data-bubble on the panel; the bubble springs to the new row, stretching a little
+   on the way because height and position have different springs. */
+#ytn-root .ytn-bubble {
+  position: absolute;
+  z-index: 0;
+  inset: 0 6px auto;
+  height: var(--ytn-bh, 36px);
+  translate: 0 var(--ytn-by, 0px);
+  scale: 0.94 0.8;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #fff 17%, transparent),
+    color-mix(in srgb, #fff 6%, transparent)
+  );
+  box-shadow: var(--ytn-lg-rim-soft), 0 4px 12px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  transition:
+    translate 0.55s var(--ytn-spring),
+    height 0.4s var(--ytn-spring),
+    scale 0.5s var(--ytn-spring),
+    opacity 0.2s var(--ytn-out);
+}
+
+#ytn-root .ytn-panel[data-bubble="on"] .ytn-bubble {
+  opacity: 1;
+  scale: 1;
+}
+
+/* The glass switch. The track is dark glass that fills with the accent when on. The thumb is a bead that
+   springs across, and stretches under the pointer like a drop of liquid while it is held. */
 #ytn-root .ytn-lamp {
+  order: 2;
+  position: relative;
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ytn-text-dim);
-  transition: background-color var(--ytn-ease), box-shadow var(--ytn-ease);
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #fff 12%, transparent);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px color-mix(in srgb, #fff 10%, transparent);
+  transition: background-color 0.35s var(--ytn-out), box-shadow 0.35s var(--ytn-out);
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 34% 26%, #fff 0, #f2f6fb 48%, #c9d3e0 100%);
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.5),
+      inset 0 -1px 1px rgba(0, 0, 0, 0.14);
+    transition:
+      translate 0.5s var(--ytn-spring),
+      width 0.35s var(--ytn-spring);
+  }
 }
 
 #ytn-root .ytn-opt[aria-pressed="true"] .ytn-lamp {
-  background: var(--ytn-accent);
-  box-shadow: 0 0 8px var(--ytn-accent), 0 0 2px var(--ytn-accent-hot);
+  background: linear-gradient(135deg, var(--ytn-accent-2), var(--ytn-accent));
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1px color-mix(in srgb, #fff 18%, transparent),
+    0 0 12px color-mix(in srgb, var(--ytn-accent) 55%, transparent);
+
+  &::after {
+    translate: 14px 0;
+  }
+}
+
+#ytn-root .ytn-opt:active .ytn-lamp::after {
+  width: 22px;
+}
+
+#ytn-root .ytn-opt[aria-pressed="true"]:active .ytn-lamp::after {
+  translate: 8px 0;          /* stays pinned to the right edge while it stretches */
 }
 
 /* A row another setting has switched off ("Ambient motion" while Lite mode is on). The children are
@@ -2245,25 +2543,31 @@ html.ytn-focus {
   }
 }
 
-/* Theme color row: a dot in the current color, a chevron that turns over. */
+/* Theme color row: a dot in the current color, a chevron that turns over. Both sit on the right, after
+   the label, where the switches are. */
 #ytn-root .ytn-theme-dot {
+  order: 2;
   flex: none;
-  width: 14px;
-  height: 14px;
-  margin-inline: -3px;     /* same footprint as the 8px lamp, so the labels line up */
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
   border-radius: 50%;
-  background: var(--c, var(--ytn-accent));
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0) 52%),
+    var(--c, var(--ytn-accent));
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.22),
     0 0 10px color-mix(in srgb, var(--c, var(--ytn-accent)) 55%, transparent);
   transition: background-color 0.45s var(--ytn-out), box-shadow 0.45s var(--ytn-out);
 }
 
 #ytn-root .ytn-chevron {
+  order: 3;
   flex: none;
   width: 16px;
   height: 16px;
-  margin-left: auto;
+  margin-left: 0;
   transition: rotate 0.5s var(--ytn-spring);
 
   & svg {
@@ -2535,18 +2839,29 @@ html.ytn-focus {
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 1px solid var(--ytn-hairline);
+  border: 1px solid color-mix(in srgb, var(--ytn-accent) 24%, color-mix(in srgb, #fff 12%, transparent));
   border-radius: 50%;
-  background: var(--ytn-glass);
-  backdrop-filter: blur(var(--ytn-glass-blur)) saturate(150%);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  background:
+    var(--ytn-lg-sheen),
+    color-mix(in srgb, var(--ytn-bg) calc(78% - 20% * var(--ytn-clear)), transparent);
+  backdrop-filter: var(--ytn-bf-orb);
+  box-shadow: var(--ytn-lg-rim), var(--ytn-lg-drop-s);
   color: var(--ytn-accent);
   cursor: pointer;
+  /* Idle, the button sits back. It lives here and not on #ytn-root: an ancestor with opacity below 1
+     would be a backdrop root and the glass inside it could no longer see the page. */
+  opacity: 0.55;
   transition:
     border-color var(--ytn-ease),
     box-shadow var(--ytn-ease),
     color var(--ytn-ease),
-    transform 0.5s var(--ytn-spring);
+    opacity var(--ytn-ease),
+    --ytn-sheen 0.5s var(--ytn-out),
+    transform 0.6s var(--ytn-spring);
+}
+
+#ytn-root:is(:hover, :focus-within, [data-open="true"]) .ytn-fab {
+  opacity: 1;
 }
 
 #ytn-root .ytn-fab::before {
@@ -2573,13 +2888,15 @@ html.ytn-focus {
 
 #ytn-root .ytn-fab:hover,
 #ytn-root[data-open="true"] .ytn-fab {
+  --ytn-sheen: var(--ytn-lit);
   border-color: var(--ytn-accent);
-  box-shadow: var(--ytn-glow-input), 0 6px 20px rgba(0, 0, 0, 0.45);
-  transform: scale(1.06);
+  box-shadow: var(--ytn-lg-rim), var(--ytn-glow-input), var(--ytn-lg-drop-s);
+  transform: scale(1.1);
 }
 
+/* Pressed, the button squashes like a drop of liquid, and the spring in the rule above lets it back out. */
 #ytn-root .ytn-fab:active {
-  transform: scale(0.94);
+  transform: scale(1.04, 0.9);
   transition-duration: 0.08s;
 }
 
@@ -2614,6 +2931,16 @@ html.ytn-calm #ytn-root .ytn-fab::before {
   outline-offset: 2px;
 }
 
+/* The SVG that holds the lens filters (custom.js builds it). A filter only works from an SVG that is
+   rendered, so it is not display:none: it is a 0 x 0 box that takes no room and catches no pointer. */
+#ytn-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 @media print {
   #ytn-root {
     display: none !important;
@@ -2642,12 +2969,54 @@ html.ytn-on.ytn-nav ytd-page-manager {
   to   { --ytn-condense: 1; }
 }
 
-/* The one orchestrated moment of a page load: the bar drops in. `backwards`
-   fill means it leaves no value behind, so hiding the bar still works. */
+/* The one orchestrated moment of a page load: the bar drops in like a bead of liquid, lands a little
+   too wide and too tall, and settles. `backwards` fill means it leaves no value behind, so hiding the
+   bar still works. Each leg eases out on its own (the animation's timing function runs per leg). */
 @keyframes ytn-masthead-in {
   from {
     opacity: 0;
-    translate: 0 -28px;
+    translate: 0 -34px;
+    scale: 0.94 0.8;
+  }
+  46% {
+    opacity: 1;
+    translate: 0 3px;
+    scale: 1.012 1.07;
+  }
+  74% {
+    translate: 0 -1px;
+    scale: 0.996 0.985;
+  }
+}
+
+/* Menus and popups open with a short spring: a few pixels of drop, a little past full size, then rest.
+   It is gated by reduced motion (section 14) like every other animation here. */
+@keyframes ytn-pop {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+    scale: 0.94 0.9;
+  }
+  55% {
+    opacity: 1;
+    translate: 0 1px;
+    scale: 1.008 1.014;
+  }
+}
+
+/* The rows inside a menu follow the menu itself, one after another. */
+@keyframes ytn-item-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+/* The sidebar's entries slide in when the sidebar is first drawn. */
+@keyframes ytn-guide-in {
+  from {
+    opacity: 0;
+    translate: -12px 0;
   }
 }
 
@@ -2706,6 +3075,9 @@ html.ytn-vt::view-transition-new(ytn-ui) {
                           legible without the blur.
      • scroll-linked      the masthead stops condensing (it stays full size, so scrolling does no
        animation          per-frame layout) and cards no longer glide in as they scroll into view.
+     • liquid glass       the lens and the pointer highlight (custom.js keeps html.ytn-liquid off while
+                          Lite is on, so the tokens fall back to plain fills) and, through ytn-calm, the
+                          staggered entrance of menu rows and sidebar entries.
      • focus filter       Focus mode still dims with opacity, without the saturate() filter.
    Colours, borders, glows and hover feedback stay: they cost almost nothing.
 
@@ -2806,6 +3178,28 @@ html.ytn-vt::view-transition-new(ytn-ui) {
     --ytn-ring: 0;
   }
 
+  /* The glass keeps its look but its highlight stops following the pointer. */
+  html.ytn-on {
+    --ytn-lit: 0 !important;
+  }
+
+  /* The springs on menus and on the sidebar. */
+  html.ytn-on :is(
+    ytd-menu-popup-renderer,
+    ytd-multi-page-menu-renderer,
+    ytd-popup-container tp-yt-iron-dropdown :is(yt-sheet-view-model, yt-contextual-sheet-layout),
+    :is(ytd-menu-popup-renderer, ytd-multi-page-menu-renderer) :is(
+      ytd-menu-service-item-renderer,
+      ytd-menu-navigation-item-renderer,
+      ytd-compact-link-renderer,
+      ytd-toggle-theme-compact-link-renderer
+    ),
+    ytd-guide-entry-renderer,
+    ytd-mini-guide-entry-renderer
+  ) {
+    animation: none !important;
+  }
+
   html.ytn-on body::before,
   html.ytn-on body::after {
     animation: none !important;
@@ -2893,7 +3287,8 @@ html.ytn-vt::view-transition-new(ytn-ui) {
 
   #ytn-root,
   #ytn-root *,
-  #ytn-root .ytn-fab::before {
+  #ytn-root .ytn-fab::before,
+  #ytn-root .ytn-lamp::after {
     animation: none !important;
     transition: none !important;
   }
@@ -2901,5 +3296,14 @@ html.ytn-vt::view-transition-new(ytn-ui) {
   #ytn-root .ytn-panel,
   #ytn-root :is(.ytn-opt, .ytn-theme-toggle) {
     transform: none !important;
+  }
+
+  /* The button and the hover bubble still change state, but they do not swell, squash or travel. */
+  #ytn-root .ytn-fab {
+    transform: none !important;
+  }
+
+  #ytn-root .ytn-bubble {
+    scale: none !important;
   }
 }
